@@ -120,7 +120,7 @@ function people(unitIds) {
 }
 function renderRec() {
   const uid = $('#rUnit').value, cls = fillCls('#rCls'), st = $('#rState').value, kw = $('#rQ').value.trim();
-  $('#qStatCard').hidden = !uid; $('#rLegend').hidden = !uid;
+  $('#qStatCard').hidden = !uid; $('#rLegend').hidden = !uid; $('#rLegendAll').hidden = !!uid;
   $('#rUpd').textContent = '即時更新 · ' + new Date().toLocaleTimeString('zh-TW');
   if (!A.units.length) { $('#rStats').innerHTML = ''; $('#rTh').innerHTML = ''; $('#rTb').innerHTML = '<tr><td class="l" style="padding:20px">還沒有任何單元，請到「單元管理」匯入。</td></tr>'; return; }
   return uid ? recUnit(uid, cls, st, kw) : recAll(cls, st, kw);
@@ -188,7 +188,12 @@ function recAll(cls, st, kw) {
   const ids = A.units.map(u => u.id);
   const rows = people(ids).filter(p => !cls || String(p.cls) === cls).map(p => {
     const us = {}; let last = 0;
-    A.units.forEach(u => { const P = A.prog[u.id]?.get(p.email); if (!P) return; const w = wrongOf(P); us[u.id] = { w: w.length, d: w.filter(n => P.q?.[n]?.done).length }; last = Math.max(last, ms(P.last)); });
+    A.units.forEach(u => {
+      const P = A.prog[u.id]?.get(p.email); if (!P) return;
+      const w = wrongOf(P).filter(n => u.questions.some(q => q.n === n)), ear = earnedQs(P);
+      us[u.id] = { w: w.length, d: w.filter(n => P.q?.[n]?.done).length, prac: u.questions.filter(q => !P.wrong?.[q.n] && P.q?.[q.n]?.passed).length, pts: u.questions.filter(q => ear.has(q.n)).length };
+      last = Math.max(last, ms(P.last));
+    });
     const weak = Object.values(A.stu.get(p.email)?.weak || {}).filter(e => e.status === 'active').length;
     return { ...p, us, last, weak, score: scoreOf(p.email) };
   });
@@ -208,14 +213,22 @@ function recAll(cls, st, kw) {
     const cells = A.units.map(u => {
       const x = r.us[u.id];
       if (!x) return '<td class="u zero">—</td>';
-      if (!x.w) return '<td class="u zero" title="打開了但沒勾錯題">0 錯</td>';
-      return `<td class="u ${x.d === x.w ? 'full' : 'part'}" title="錯 ${x.w} 題，已訂正 ${x.d} 題">${x.d === x.w ? '✓ ' : ''}${x.d}/${x.w}</td>`;
+      const jump = `data-jump="${esc(u.id)}|${esc(r.email)}"`;
+      if (!x.w && !x.prac && !x.pts) return `<td class="u zero has" ${jump} title="打開過，但還沒勾錯題、也沒練習">打開過</td>`;
+      const fix = x.w ? `<span class="${x.d === x.w ? 'uf' : 'up'}">${x.d === x.w ? '✓ ' : ''}訂 ${x.d}/${x.w}</span>` : '';
+      const prac = x.prac ? `<span class="upr">練 ${x.prac}</span>` : '';
+      const tip = `${u.title}｜錯 ${x.w} 題、已訂正 ${x.d} 題、自主練習 ${x.prac} 題、積分 ${x.pts}｜點一下看逐題紀錄`;
+      return `<td class="u u2 has ${x.w ? (x.d === x.w ? 'full' : 'part') : ''}" ${jump} title="${esc(tip)}"><div>${fix}${prac}</div><div class="upt">${x.pts ? '+' + x.pts : '<span class="hint">+0</span>'}</div></td>`;
     }).join('');
     const a = ago(r.last);
     return `<tr class="${r.last ? '' : 'absent'}"><td class="l">${esc(r.cls)}</td><td class="l num">${esc(r.seat)}</td><td class="l nm">${esc(r.name)}</td><td class="l ${!r.last ? 'never' : a === '在線' ? 'on' : 'off'}">${!r.last ? '還沒上線' : a === '在線' ? '● 在線' : esc(a)}</td>${cells}<td class="num">${r.weak || ''}</td><td class="num"><b>${r.score || ''}</b></td></tr>`;
   }).join('') : `<tr><td colspan="${A.units.length + 5}" class="l" style="padding:20px">沒有符合條件的學生</td></tr>`;
 }
-$('#rTb').addEventListener('click', e => { const c = e.target.closest('[data-cell]'); if (c) { const [em, n] = c.dataset.cell.split('|'); openCell($('#rUnit').value, em, +n); } });
+$('#rTb').addEventListener('click', e => {
+  const j = e.target.closest('[data-jump]');
+  if (j) { const [uid, em] = j.dataset.jump.split('|'); $('#rUnit').value = uid; $('#rState').value = 'all'; $('#rQ').value = em; renderRec(); $('#t-rec .tbox').scrollTop = 0; toast('只顯示這位學生；清空搜尋框可看全部'); return; }
+  const c = e.target.closest('[data-cell]'); if (c) { const [em, n] = c.dataset.cell.split('|'); openCell($('#rUnit').value, em, +n); }
+});
 
 /* 單格詳細紀錄 */
 function openCell(uid, email, n) {
@@ -627,7 +640,7 @@ async function putPage(uid, p, file) {
 async function preview(uid) {
   const u = A.unitMap[uid], keys = await loadKeys(uid);
   $('#pvT').textContent = `預覽：${u.title}（${u.published ? '上架中' : '下架中'}）`;
-  $('#pvB').innerHTML = u.questions.map(q => `<article data-unit="${esc(uid)}"><div class="qh"><span class="qn">${q.n}.</span><span class="tag">${esc(q.tag)}</span><span class="pts">${esc(q.pts)} 分</span></div>
+  $('#pvB').innerHTML = u.questions.map(q => `<article data-unit="${esc(uid)}"><div class="qh"><span class="qn">${q.n}</span><span class="tag">${esc(q.tag)}</span><span class="pts">${esc(q.pts)} 分</span></div>
     ${questionBody(q, { solOpen: true })}
     ${q.ps.map((p, j) => `<div class="practice"><div class="ph">${VNAME[j]}</div><div class="stem">${p.stem}</div><div class="prevsol"><b>顯示答案：</b>${p.show}<br><b>可接受寫法：</b><code>${esc(accOf(keys, q.n, j).join('　｜　'))}</code>${p.hint ? `<br><b>提示：</b>${esc(p.hint)}` : ''}<br><b>解答：</b>${p.sol}</div></div>`).join('')}</article>`).join('');
   $('#pvDlg').showModal(); typeset($('#pvB'));
@@ -689,7 +702,7 @@ function qEditor(q, i, openN) {
 }
 function previewQ(i) {
   const q = ED.d.questions[i], el = $('#pv' + i); if (!el) return;
-  el.innerHTML = `<div class="qh"><span class="qn">${esc(q.n)}.</span><span class="tag">${esc(q.tag)}</span></div>${questionBody(q, { solOpen: true })}${q.ps.map((p, j) => `<div class="practice"><div class="ph">${VNAME[j]}</div><div class="stem">${p.stem}</div><div class="prevsol"><b>答案：</b>${p.show}<br>${p.sol}</div></div>`).join('')}`;
+  el.innerHTML = `<div class="qh"><span class="qn">${esc(q.n)}</span><span class="tag">${esc(q.tag)}</span></div>${questionBody(q, { solOpen: true })}${q.ps.map((p, j) => `<div class="practice"><div class="ph">${VNAME[j]}</div><div class="stem">${p.stem}</div><div class="prevsol"><b>答案：</b>${p.show}<br>${p.sol}</div></div>`).join('')}`;
   typeset(el);
 }
 $('#editB').addEventListener('toggle', e => { const d = e.target; if (d.matches?.('details.eq[data-qi]') && d.open) previewQ(+d.dataset.qi); }, true);

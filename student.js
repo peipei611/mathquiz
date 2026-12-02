@@ -133,10 +133,11 @@ function home() {
     <p class="lede">先勾出自己錯的題目，再看詳解、自己答對練習題、選錯誤原因，就完成訂正。練習題第一次沒答對的題目，會收進「觀念待加強」。</p>`);
   const act = weakList('active').filter(e => S.unitMap[e.unit]);
   const cards = S.units.map(u => {
-    const w = wrongList(u.id), d = w.filter(n => qs(u.id, n).done).length;
-    const line = !w.length ? '還沒勾選錯題' : d === w.length ? `✓ ${w.length} 題錯題都訂正完了` : `錯 ${w.length} 題 · 已訂正 ${d} 題`;
+    const st = unitStats(u), N = u.questions.length;
+    const fix = !st.w ? '<span class="t-none">還沒勾選錯題</span>' : st.d === st.w ? `<span class="t-done">訂正 ✓ ${st.d}/${st.w}</span>` : `<span class="t-wrong">訂正 ${st.d}/${st.w}</span>`;
     return `<a class="unit" href="#${esc(u.id)}"><span class="ug">${esc(u.grade || '')}</span><b>${esc(u.title)}</b><span class="uu">${esc(u.unit || '')}</span>
-      <span class="ubar"><span style="width:${w.length ? d / w.length * 100 : 0}%"></span></span><span class="un">${line}</span></a>`;
+      <span class="ust">${fix}${st.prac ? `<span class="t-prac">練習 ${st.prac} 題</span>` : ''}</span>
+      <span class="ubar" aria-hidden="true"><span style="width:${N ? st.pts / N * 100 : 0}%"></span></span><span class="un"><span>積分</span><b>${st.pts} / ${N}</b></span></a>`;
   }).join('');
   const all = rankRows(S.lb.map(r => r.id === S.uid ? { ...r, score: S.score } : r));
   const meRow = all.find(r => r.id === S.uid);
@@ -187,7 +188,7 @@ function unitPage(id) {
   setTop(`<a class="back" href="#">← 回首頁</a><div class="kicker">${esc(u.grade || '')} · ${esc(u.unit || '')}</div><h1>${esc(u.title)}訂正</h1>
     <p class="lede">錯的題目要完成三件事：打開詳解看過、自己答對練習題、選錯誤原因，才能按「這題我訂正好了」。</p>
     <section class="pick"><h3>① 勾選你錯的題目</h3><div class="hint" style="margin:0">點一下格子＝我錯了這題，再點一下可取消（已訂正的題目不能取消）。</div>
-    <div class="board" id="board"></div><div class="hint" id="pickSum"></div></section>`);
+    <div class="board" id="board"></div><div class="picksum" id="pickSum"></div></section>`);
   $('#nav').hidden = false;
   $('#list').innerHTML = u.questions.map(q => `<article id="q${q.n}" data-unit="${esc(u.id)}"></article>`).join('');
   u.questions.forEach(q => renderQ(q.n, false));
@@ -200,16 +201,26 @@ function unitPage(id) {
 
 function paintBoard() {
   const u = S.cur; if (!u) return;
-  const P = S.P[u.id];
-  const info = q => {
-    const s = qs(u.id, q.n), w = !!P.wrong[q.n];
-    if (s.done) return s.failed && !s.passed ? ['done failed', '已訂正・練習未過'] : ['done', '✓ 已訂正'];
-    return w ? ['wrong', '待訂正'] : ['', ''];
-  };
-  $('#board').innerHTML = u.questions.map(q => { const [c, t] = info(q); return `<button type="button" class="tile ${c}" data-wrong="${q.n}" aria-pressed="${!!P.wrong[q.n]}" aria-label="第 ${q.n} 題${t ? '，' + t : ''}"><b>${q.n}</b><span class="s">${t}</span><span class="c">${esc(q.tag)}</span></button>`; }).join('');
+  const P = S.P[u.id], ear = earnedQs(P);
+  const info = q => statusOf(u.id, q.n);
+  $('#board').innerHTML = u.questions.map(q => { const [c, t] = info(q), g = ear.has(q.n); return `<button type="button" class="tile ${c}" data-wrong="${q.n}" aria-pressed="${!!P.wrong[q.n]}" aria-label="第 ${q.n} 題${t ? '，' + t : ''}${g ? '，已得 1 積分' : ''}"><b>${q.n}</b><span class="s">${t}</span><span class="c">${esc(q.tag)}</span>${g ? '<span class="pt1">+1</span>' : ''}</button>`; }).join('');
   $('#jump').innerHTML = u.questions.map(q => { const [c] = info(q); return `<a href="#" data-go="${q.n}" class="${c.split(' ')[0]}">第 ${q.n} 題</a>`; }).join('');
-  const w = wrongList(u.id), d = w.filter(n => qs(u.id, n).done).length;
-  $('#pickSum').textContent = w.length ? `你勾了 ${w.length} 題錯題，已訂正 ${d} 題${d === w.length ? '，全部完成！' : '。'}` : '還沒勾選錯題。';
+  const st = unitStats(u);
+  $('#pickSum').innerHTML = (st.w ? `你勾了 <b>${st.w}</b> 題錯題，已訂正 <b>${st.d}</b> 題${st.d === st.w ? '（全部完成！）' : ''}` : '還沒勾選錯題')
+    + (st.prac ? `，另外練習了 <b>${st.prac}</b> 題` : '') + `・本單元積分：<span class="g">${st.pts} 分</span>（最多 ${u.questions.length} 分）`;
+}
+/** 一題的狀態：[class, 文字] */
+function statusOf(uid, n) {
+  const P = S.P[uid], s = qs(uid, n), w = !!P.wrong[n];
+  if (w && s.done) return s.failed && !s.passed ? ['done failed', '已訂正・練習未過'] : ['done', '✓ 已訂正'];
+  if (w) return ['wrong', '待訂正'];
+  if (s.passed) return ['prac', '已練習'];
+  return ['', ''];
+}
+/** 單元統計：錯題、已訂正、已練習、積分 */
+function unitStats(u) {
+  const P = S.P[u.id] || { wrong: {}, q: {} }, w = wrongList(u.id).filter(n => u.questions.some(q => q.n === n)), ear = earnedQs(P);
+  return { w: w.length, d: w.filter(n => P.q[n]?.done).length, prac: u.questions.filter(q => !P.wrong[q.n] && P.q[q.n]?.passed).length, pts: u.questions.filter(q => ear.has(q.n)).length };
 }
 
 function renderQ(n, ts = true) {
@@ -217,9 +228,9 @@ function renderQ(n, ts = true) {
   const art = $('#q' + n); if (!art) return;
   const open = new Set($$('details', art).filter(d => d.open).map(d => d.dataset.k));
   const failed = s.failed && !s.passed;
-  const [cc, ct] = s.done ? (failed ? ['failed', '已訂正・練習未通過'] : ['done', '✓ 已訂正']) : wrong ? ['wrong', '待訂正'] : ['none', '沒有勾錯（不用訂正）'];
-  art.className = s.done ? 'done' : wrong ? 'wrong' : '';
-  art.innerHTML = `<div class="qh"><span class="qn">${n}.</span><span class="tag">${esc(q.tag)}</span><span class="pts">${esc(q.pts)} 分</span><span class="chip ${cc}">${ct}</span></div>
+  const [cc, ct] = s.done ? (failed ? ['failed', '已訂正・練習未通過'] : ['done', '✓ 已訂正']) : wrong ? ['wrong', '待訂正'] : s.passed ? ['prac', '已練習（不用訂正）'] : ['none', '沒有勾錯（不用訂正）'];
+  art.className = s.done ? 'done' : wrong ? 'wrong' : s.passed ? 'prac' : '';
+  art.innerHTML = `<div class="qh"><span class="qn">${n}</span><span class="tag">${esc(q.tag)}</span><span class="pts">${esc(q.pts)} 分</span>${earnedQs(P).has(n) ? '<span class="pt1" style="position:static;transform:rotate(-6deg)">+1</span>' : ''}<span class="chip ${cc}">${ct}</span></div>
     ${questionBody(q)}
     <div class="repline"><button class="link" type="button" data-rep="${n}">回報原題答案或詳解可能有誤</button></div>
     ${practiceHTML(q, s)}
@@ -369,7 +380,7 @@ function renderW(key, ts = true) {
   const q = u.questions.find(x => x.n === e.n); if (!q) { art.innerHTML = '<p class="empty">這題已被老師移除。</p>'; return; }
   const v = weakVariant(e), p = q.ps[v], fb = S.fbk[key] || {};
   e.wv = v;
-  art.innerHTML = `<div class="qh"><span class="qn">${e.n}.</span><span class="tag">${esc(u.title)}・${esc(q.tag)}</span><span class="chip wrong">待加強</span></div>
+  art.innerHTML = `<div class="qh"><span class="qn">${e.n}</span><span class="tag">${esc(u.title)}・${esc(q.tag)}</span><span class="chip wrong">待加強</span></div>
     ${questionBody(q)}
     <div class="practice"><div class="ph">再練一題 <span class="vb">${VNAME[v]}</span></div>
       ${e.peekShow != null ? `<div class="prevsol"><b>剛才${VNAME[e.peekShow]}的解答：</b>${q.ps[e.peekShow].show}<br>${q.ps[e.peekShow].sol}</div>` : ''}

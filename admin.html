@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>小考訂正後台</title>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Huninn&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <style>
 /* 後台：同一套紙張配色，主角是全班訂正格；分頁切換紀錄／待加強／回報／單元／名單 */
 body{font-size:15.5px;line-height:1.6}
 .wrap.wide{max-width:1320px}
 header.ah{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:20px 0 6px}
-header.ah h1{font-size:clamp(26px,3.6vw,36px);margin:0;flex:1 1 280px}
+header.ah h1{font-size:clamp(26px,3.6vw,36px);margin:0 auto 0 0;flex:0 1 auto}
 .who{font-size:14px;color:var(--mute)}
 .gate{background:var(--paper);border:1.5px solid var(--line);border-radius:16px;padding:26px;margin:24px 0;max-width:580px}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:2px solid var(--line);margin:10px 0 16px;position:sticky;top:0;background:var(--bg);z-index:6;padding-top:6px}
@@ -25,7 +25,7 @@ header.ah h1{font-size:clamp(26px,3.6vw,36px);margin:0;flex:1 1 280px}
 .tools select.in,.tools input.in{width:auto;min-height:40px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:10px 0}
 .stat{background:var(--paper);border:1.5px solid var(--line);border-radius:14px;padding:10px 14px}
-.stat b{display:block;font:900 clamp(26px,3.4vw,34px)/1.1 "Noto Serif TC",serif}
+.stat b{display:block;font:900 clamp(26px,3.4vw,34px)/1.1 var(--font)}
 .stat span{font-size:13px;color:var(--mute)}
 .stat.live b{color:var(--ok)}.stat.bad b{color:var(--red)}
 .card{background:var(--paper);border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;margin:12px 0}
@@ -38,7 +38,7 @@ td.l,th.l{text-align:left}td.w{white-space:normal;min-width:180px}
 td.nm{position:sticky;left:0;background:var(--paper);font-weight:700;z-index:1}
 .tbox{overflow:auto;max-height:72vh}
 .tbox th{position:sticky;top:0;z-index:2;box-shadow:0 1px 0 var(--line)}
-td.c.pok{color:var(--ok)}
+td.c.pok{background:var(--pracS);color:var(--prac)}
 .warnt{color:var(--red);font-weight:700}
 .num{font-variant-numeric:tabular-nums;text-align:right}
 td.c{width:40px;font-weight:700;cursor:default;line-height:1.1}
@@ -48,7 +48,7 @@ td.c.pend{background:var(--warnS);color:var(--warn)}
 td.c.d{background:var(--okS);color:var(--ok)}
 td.c.f{background:var(--redS);color:var(--red)}
 td.c.pr{color:var(--mute);font-weight:400}
-td.u{min-width:86px}td.u.full{background:var(--okS);color:var(--ok);font-weight:700}td.u.part{background:var(--warnS);color:var(--warn)}td.u.zero{color:var(--mute)}
+td.u{min-width:96px}td.u.has{cursor:pointer}td.u.has:hover{outline:2px solid var(--blue);outline-offset:-2px}td.u2{line-height:1.35;padding:6px 8px}td.u2 .uf{color:var(--ok);font-weight:700}td.u2 .up{color:var(--red);font-weight:700}td.u2 .upr{color:var(--prac);background:var(--pracS);border-radius:999px;padding:0 6px;margin-left:4px;font-size:12.5px}td.u2 .upt{font-size:12.5px;color:var(--gold);font-weight:700}td.u.full{background:var(--okS);color:var(--ok);font-weight:700}td.u.part{background:var(--warnS);color:var(--warn)}td.u.zero{color:var(--mute)}
 .on{color:var(--ok);font-weight:700}.off{color:var(--mute)}.never{color:var(--red);font-weight:700}
 tr.absent td{color:var(--mute)}
 .legend{font-size:12.5px;color:var(--mute);display:flex;gap:12px;flex-wrap:wrap}
@@ -124,7 +124,8 @@ window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},svg
   </div>
   <div class="stats" id="rStats"></div>
   <div class="card" id="qStatCard"><h3>各題統計</h3><div class="scroll" id="qStat"></div></div>
-  <div class="legend" id="rLegend"><span><i style="background:var(--warnS)"></i>待訂正</span><span><i style="background:var(--okS)"></i>✓ 已訂正</span><span><i style="background:var(--redS)"></i>已訂正但練習未通過</span><span>小字＝錯誤原因（觀／計／看／他）</span><span><b style="color:var(--ok)">○</b> ＝沒勾錯、練習答對</span><span>· ＝沒勾錯、練習中</span><span>點格子看詳細紀錄</span></div>
+  <div class="legend" id="rLegendAll" hidden><span><b style="color:var(--ok)">✓ 訂 4/4</b> 已訂正/錯題</span><span><span style="background:var(--pracS);color:var(--prac);border-radius:999px;padding:0 6px">練 2</span> 沒勾錯、自主練習答對</span><span><b style="color:var(--gold)">+6</b> 本單元積分</span><span>點格子看該生在這個單元的逐題紀錄</span></div>
+  <div class="legend" id="rLegend"><span><i style="background:var(--warnS)"></i>待訂正</span><span><i style="background:var(--okS)"></i>✓ 已訂正</span><span><i style="background:var(--redS)"></i>已訂正但練習未通過</span><span>小字＝錯誤原因（觀／計／看／他）</span><span><i style="background:var(--pracS)"></i>○ 已練習（沒勾錯、練習答對）</span><span>· ＝沒勾錯、練習中</span><span>點格子看詳細紀錄</span></div>
   <div class="card tbox" style="padding:0"><table><thead id="rTh"></thead><tbody id="rTb"></tbody></table></div>
   <p class="hint" id="rUpd"></p>
  </section>
