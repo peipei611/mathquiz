@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3-1 小考訂正</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 老師批改後發回的考卷——清楚、溫和、像紅筆訂正
+   IDEA: 一張批改過的考卷 + 講義的索引頁
+   PICTURE: 開頭的「題號總覽」計分格，每格是一題、標出觀念與配分
+   COLOUR and TYPE: 方格紙白底、藍筆墨色、紅筆訂正；思源宋體標題 + 思源黑體內文
+   LAYOUT: 總覽格 → 每題一張卡（題目/答案/詳解/講義觀念/練習題） */
+:root{color-scheme:light dark;
+ --bg:light-dark(#fbfaf6,#14161b);--paper:light-dark(#ffffff,#1c1f26);--grid:light-dark(#e9eef6,#232834);
+ --ink:light-dark(#1d2129,#e8e9ec);--mute:light-dark(#5d6470,#a2a8b3);--line:light-dark(#dde1e8,#30353f);
+ --blue:light-dark(#1f4fb5,#8fb1ff);--blueS:light-dark(#e8eefc,#1f2a44);
+ --red:light-dark(#d23a2c,#ff7a6b);--redS:light-dark(#fdecea,#3a1f1d);
+ --ok:light-dark(#1d7a46,#6fd39a);--okS:light-dark(#e6f5ec,#17301f);--hl:light-dark(#fff3a8,#4a4220)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.75 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip;
+ background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:28px 28px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 max(4vw,14px)}
+header{padding:clamp(28px,5vw,56px) 0 18px}
+.kicker{color:var(--red);font-weight:700;font-size:15px}
+h1{font:900 clamp(32px,6vw,50px)/1.1 "Noto Serif TC",serif;margin:.15em 0 .3em;text-wrap:balance}
+.lede{color:var(--mute);max-width:62ch;margin:0}
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:26px 0 8px}
+.tile{display:block;text-decoration:none;color:inherit;background:var(--paper);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;min-height:96px;position:relative;transition:transform .15s,border-color .15s}
+.tile:hover,.tile:focus-visible{border-color:var(--blue);transform:translateY(-2px);outline:none}
+.tile b{font:900 26px/1 "Noto Serif TC",serif;color:var(--blue)}
+.tile .pt{position:absolute;right:12px;top:12px;font-size:13px;color:var(--mute)}
+.tile .c{display:block;font-size:13.5px;line-height:1.45;margin-top:8px;color:var(--ink)}
+.tile.done{border-color:var(--ok)}.tile.done::after{content:"✓ 已訂正";position:absolute;right:10px;bottom:8px;font-size:12px;color:var(--ok);font-weight:700}
+.legend{font-size:14px;color:var(--mute);margin:6px 0 0}
+nav.jump{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);margin-top:18px}
+nav.jump .scroll{display:flex;gap:6px;padding:8px 0;overflow-x:auto}
+nav.jump a{flex:none;min-width:44px;height:36px;display:grid;place-items:center;border-radius:18px;text-decoration:none;color:var(--blue);font-weight:700;border:1px solid var(--line);background:var(--paper);font-size:14px;padding:0 10px}
+nav.jump a.done{background:var(--okS);color:var(--ok);border-color:var(--ok)}
+article{background:var(--paper);border:1.5px solid var(--line);border-radius:16px;margin:22px 0;padding:clamp(18px,3vw,30px);box-shadow:0 1px 0 var(--line)}
+.qh{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.qn{font:900 34px/1 "Noto Serif TC",serif;color:var(--red)}
+.qh .tag{font-size:13.5px;background:var(--blueS);color:var(--blue);padding:2px 10px;border-radius:999px;font-weight:500}
+.qh .pts{margin-left:auto;color:var(--mute);font-size:14px}
+.stem{font-size:17px;margin:12px 0 4px}
+.opts{list-style:none;padding:0;margin:6px 0 0}.opts li{padding:2px 0}
+.ans{display:inline-flex;gap:8px;align-items:baseline;margin:12px 0 0;padding:6px 14px;border:2px solid var(--red);border-radius:10px;color:var(--red);font-weight:700;transform:rotate(-1deg)}
+details{border-top:1px dashed var(--line);margin-top:16px;padding-top:10px}
+summary{cursor:pointer;font-weight:700;color:var(--blue);min-height:44px;display:flex;align-items:center;gap:8px;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"＋";display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;background:var(--blueS);font-size:14px}
+details[open]>summary::before{content:"－"}
+.sol ol{padding-left:1.4em;margin:6px 0}.sol li{margin:4px 0}
+.sol .m{display:block;overflow-x:auto;padding:4px 0}
+.note{background:var(--hl);padding:0 4px;border-radius:3px}
+.pitfall{border-left:4px solid var(--red);background:var(--redS);padding:8px 12px;border-radius:0 8px 8px 0;margin:10px 0 0;font-size:15.5px}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}
+.lk{all:unset;cursor:pointer;display:flex;gap:10px;align-items:center;border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;min-height:44px;background:var(--bg);flex:1 1 260px}
+.lk:hover,.lk:focus-visible{border-color:var(--blue);outline:none}
+.lk .pg{flex:none;font:900 15px/1 "Noto Serif TC",serif;color:#fff;background:var(--blue);border-radius:6px;padding:7px 8px}
+.lk span{font-size:14.5px;line-height:1.45}
+.practice{background:var(--blueS);border-radius:12px;padding:14px 16px;margin-top:6px}
+.practice .stem{margin-top:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+input.in{flex:1 1 220px;font:16px "Noto Sans TC",sans-serif;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);min-height:44px}
+input.in:focus{outline:2px solid var(--blue);outline-offset:1px}
+button.b{font:700 15px "Noto Sans TC",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:0;cursor:pointer;background:var(--blue);color:#fff}
+button.b.ghost{background:transparent;color:var(--blue);border:1.5px solid var(--blue)}
+button.b:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.fb{margin-top:8px;font-weight:700;min-height:1.6em}.fb.ok{color:var(--ok)}.fb.no{color:var(--red)}
+.hint{font-size:13.5px;color:var(--mute);margin-top:6px}
+.psol{display:none;margin-top:10px;border-top:1px dashed var(--line);padding-top:8px}.psol.show{display:block}
+.mark{display:flex;justify-content:flex-end;margin-top:14px}
+dialog{border:0;border-radius:16px;padding:0;max-width:min(760px,96vw);width:100%;background:var(--paper);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(10,14,22,.55)}
+.dh{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--paper)}
+.dh h3{margin:0;font-size:16px;flex:1}
+.dimg{max-height:78vh;overflow:auto}.dimg img{display:block;width:100%;height:auto;background:#fff}
+.me{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;font-weight:700}
+.sync{font-size:13px;font-weight:500;color:var(--mute)}
+button.b.sm{min-height:36px;padding:0 12px;font-size:14px}
+.whof{padding:22px;display:grid;gap:12px;max-width:420px}.whof h3{margin:0;font:900 22px "Noto Serif TC",serif}
+.whof label{display:grid;gap:4px;font-weight:700;font-size:15px}
+#who{max-width:min(440px,94vw)}
+.units{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin:8px 0 40px}
+.unit{display:flex;flex-direction:column;gap:4px;text-decoration:none;color:inherit;background:var(--paper);border:1.5px solid var(--line);border-radius:16px;padding:18px 20px;transition:transform .15s,border-color .15s}
+.unit:hover,.unit:focus-visible{border-color:var(--blue);transform:translateY(-2px);outline:none}
+.unit .ug{font-size:13px;color:var(--red);font-weight:700}
+.unit b{font:900 28px/1.15 "Noto Serif TC",serif}
+.unit .uu{color:var(--mute);font-size:15px}
+.ubar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:10px}.ubar span{display:block;height:100%;background:var(--ok);border-radius:5px}
+.unit .un{font-size:14px;color:var(--mute)}
+.back{display:inline-flex;align-items:center;min-height:40px;color:var(--blue);font-weight:700;text-decoration:none}
+footer{color:var(--mute);font-size:14px;padding:30px 0 50px}
+mjx-container{font-size:105%!important}
+@media(max-width:600px){.qn{font-size:28px}.qh .pts{margin-left:0}.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.tile{transition:none}}
+</style>
+<script>
+window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},svg:{fontCache:'global'},startup:{typeset:false}};
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header>
+ <div id="top"></div>
+ <div class="me"><span id="meTxt">還沒填班級座號</span><span id="sync" class="sync"></span><button class="b ghost sm" type="button" id="meBtn">更換</button></div>
+</header>
+</div>
+<nav class="jump" id="nav" hidden><div class="wrap"><div class="scroll" id="jump"></div></div></nav>
+<main class="wrap" id="list"></main>
+<div class="wrap"><footer id="foot"></footer></div>
+
+<dialog id="who"><form id="whoF" class="whof">
+ <h3>先告訴老師你是誰</h3>
+ <p class="hint">填一次就好，之後的訂正紀錄會自動回傳給老師。</p>
+ <label>班級<input class="in" id="wCls" required maxlength="8" placeholder="例如 101" inputmode="numeric"></label>
+ <label>座號<input class="in" id="wSeat" required maxlength="3" placeholder="例如 7" inputmode="numeric" pattern="[0-9]{1,3}"></label>
+ <label>姓名<input class="in" id="wName" required maxlength="12" placeholder="王小明"></label>
+ <div class="row"><button class="b" type="submit">開始訂正</button></div>
+</form></dialog>
+<dialog id="dlg"><div class="dh"><h3 id="dt"></h3><button class="b ghost" id="dx" type="button">關閉</button></div><div class="dimg"><img id="di" alt=""></div></dialog>
+
+<script type="module">
+import LIST from './quizzes/list.js';
+
+const $ = s => document.querySelector(s);
+const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d } catch (e) { return d } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch (e) {} } };
+// 舊版（單一 3-1）資料搬到新的鍵
+if (ls.get('fix31', null) && !ls.get('fix-3-1', null)) ls.set('fix-3-1', ls.get('fix31', []));
+if (ls.get('fix31-me', null) && !ls.get('fix-me', null)) ls.set('fix-me', ls.get('fix31-me', null));
+
+const doneOf = id => new Set(ls.get('fix-' + id, []));
+const saveDone = (id, set) => ls.set('fix-' + id, [...set]);
+
+let me = ls.get('fix-me', null);
+let QZ = null;          // 目前打開的單元
+let done = new Set();
+const cache = {};
+const loadQuiz = id => cache[id] || (cache[id] = import(`./quizzes/${id}/quiz.js`).then(m => m.default));
+
+/* ---- 回傳給 Firebase：firebase.js 載入後會接手 window.TQ 佇列 ---- */
+window.TQ = window.TQ || [];
+const track = (type, q, val) => {
+  if (!me || !QZ) return;
+  const ev = { quiz: QZ.id, type, q: q || 0, val: val === undefined ? '' : String(val), me: { ...me } };
+  window.FB ? window.FB.track(ev) : window.TQ.push(ev);
+};
+window.applyRemote = (quiz, list) => {
+  const s = doneOf(quiz); let ch = false;
+  (list || []).forEach(n => { if (!s.has(n)) { s.add(n); ch = true } });
+  if (!ch) return;
+  saveDone(quiz, s);
+  if (QZ && QZ.id === quiz) { done = s; paint(); }
+};
+window.setSync = t => { $('#sync').textContent = t };
+
+const typeset = () => { if (window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise([document.body]).catch(() => {}); else setTimeout(typeset, 150) };
+const go = el => el && el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+
+/* ---------- 首頁：選單元 ---------- */
+async function home() {
+  QZ = null;
+  document.title = '小考訂正';
+  $('#nav').hidden = true; $('#foot').textContent = '';
+  $('#top').innerHTML = `<div class="kicker">數學小考訂正</div><h1>選一份小考開始訂正</h1>
+    <p class="lede">每份小考都有逐題詳解、對應的講義觀念，以及一題再練習。你的訂正進度會自動存下來，老師也看得到。</p>`;
+  $('#list').innerHTML = '<p class="hint">載入中…</p>';
+  const qs = (await Promise.all(LIST.map(id => loadQuiz(id).catch(() => null)))).filter(Boolean);
+  $('#list').innerHTML = `<div class="units">${qs.map(q => {
+    const n = q.questions.length, d = [...doneOf(q.id)].filter(x => x <= n).length;
+    return `<a class="unit" href="#${q.id}">
+      <span class="ug">${q.grade || ''}</span>
+      <b>${q.title}</b><span class="uu">${q.unit || ''}</span>
+      <span class="ubar"><span style="width:${d / n * 100}%"></span></span>
+      <span class="un">${d === n ? '✓ 全部訂正完' : `已訂正 ${d} / ${n} 題`} · 滿分 ${q.total || ''} 分</span></a>`;
+  }).join('')}</div>`;
+  window.scrollTo(0, 0);
+}
+
+/* ---------- 單元頁 ---------- */
+async function unit(id) {
+  let q;
+  try { q = await loadQuiz(id); } catch (e) { location.hash = ''; return; }
+  QZ = q; done = doneOf(q.id);
+  const Q = q.questions;
+  document.title = q.title + ' 訂正';
+  $('#top').innerHTML = `<a class="back" href="#">← 所有小考</a>
+    <div class="kicker">${q.grade || ''} · ${q.unit || ''}</div>
+    <h1>${q.title}訂正：每題詳解、講義觀念、再練一題</h1>
+    <p class="lede">點一題開始訂正。每題都有完整詳解、對應到講義第幾頁的哪個觀念（可直接打開講義頁面），最後再做一題類似的練習題確認自己真的會了。</p>
+    <div class="board" id="board">${Q.map(x => `<a class="tile" id="t${x.n}" href="#" data-go="${x.n}"><b>${x.n}</b><span class="pt">${x.pts} 分</span><span class="c">${x.tag}</span></a>`).join('')}</div>
+    <p class="legend">滿分 ${q.total || ''} 分 · 訂正完按「這題我訂正好了」，總覽格會打勾，老師也會看到你的訂正進度。</p>`;
+  $('#nav').hidden = false;
+  $('#jump').innerHTML = Q.map(x => `<a id="j${x.n}" href="#" data-go="${x.n}">第 ${x.n} 題</a>`).join('');
+  $('#list').innerHTML = Q.map(x => `
+<article id="q${x.n}">
+ <div class="qh"><span class="qn">${x.n}.</span><span class="tag">${x.tag}</span><span class="pts">${x.pts} 分</span></div>
+ <div class="stem">${x.stem}</div>
+ <div class="ans">答案 <span>${x.ans}</span></div>
+ <details open><summary>詳解</summary><div class="sol">${x.sol}${x.pit ? `<div class="pitfall"><b>易錯提醒：</b>${x.pit}</div>` : ''}</div></details>
+ ${x.links && x.links.length ? `<details><summary>講義對應觀念</summary><div class="links">${x.links.map(l => `<button class="lk" type="button" data-p="${l[0]}" data-t="${l[1].replace(/"/g, '&quot;')}"><span class="pg">P.${l[0]}</span><span>${l[1]}</span></button>`).join('')}</div></details>` : ''}
+ ${x.p ? `<details><summary>再練一題</summary><div class="practice">
+  <div class="stem">${x.p.stem}</div>
+  <div class="row"><input class="in" id="in${x.n}" placeholder="輸入你的答案" autocomplete="off"><button class="b" type="button" data-chk="${x.n}">對答案</button><button class="b ghost" type="button" data-show="${x.n}">看解答</button></div>
+  <div class="hint">${x.p.hint || (x.p.type === 'mc' ? '輸入選項字母，例如 ACE' : '次方可打 x^2；分數可打 1/2')}</div>
+  <div class="fb" id="fb${x.n}" aria-live="polite"></div>
+  <div class="psol" id="ps${x.n}"><b>答案：</b>${x.p.show}<br>${x.p.sol}</div>
+ </div></details>` : ''}
+ <div class="mark"><button class="b ghost" type="button" data-done="${x.n}" id="d${x.n}">這題我訂正好了</button></div>
+</article>`).join('');
+  $('#foot').textContent = q.footer || '';
+  paint();
+  window.scrollTo(0, 0);
+  typeset();
+  if (me) track('online');
+}
+
+function paint() {
+  if (!QZ) return;
+  QZ.questions.forEach(x => {
+    const on = done.has(x.n);
+    $('#t' + x.n).classList.toggle('done', on);
+    $('#j' + x.n).classList.toggle('done', on);
+    $('#d' + x.n).textContent = on ? '✓ 已訂正（點一下取消）' : '這題我訂正好了';
+  });
+}
+
+const route = () => { const id = decodeURIComponent(location.hash.slice(1)); LIST.includes(id) ? unit(id) : home(); };
+window.addEventListener('hashchange', route);
+
+/* ---------- 對答案 ---------- */
+const norm = s => s.toLowerCase().replace(/[\s　]/g, '').replace(/[−–—]/g, '-').replace(/（/g, '(').replace(/）/g, ')').replace(/，|、/g, ',').replace(/；/g, ';')
+  .replace(/²/g, '^2').replace(/³/g, '^3').replace(/⁴/g, '^4').replace(/\*\*/g, '^').replace(/sqrt\(?(\d+)\)?|根號(\d+)|√\((\d+)\)/g, (m, a, b, c) => '√' + (a || b || c));
+const letters = s => s.replace(/[^a-e]/g, '').split('').sort().filter((c, i, a) => a.indexOf(c) === i).join('');
+
+document.addEventListener('click', e => {
+  const g = e.target.closest('[data-go]');
+  if (g) { e.preventDefault(); go($('#q' + g.dataset.go)); return; }
+  const t = e.target.closest('button'); if (!t || !QZ) return;
+  if (t.dataset.chk) {
+    const n = +t.dataset.chk, x = QZ.questions.find(y => y.n === n), raw = $('#in' + n).value, v = norm(raw), fb = $('#fb' + n);
+    if (!v) { fb.className = 'fb no'; fb.textContent = '先寫下你的答案再對喔！'; return }
+    const ok = x.p.type === 'mc' ? letters(v) === letters(x.p.acc[0]) : x.p.acc.some(a => norm(a) === v || norm(a).replace(/[()]/g, '') === v.replace(/[()]/g, ''));
+    fb.className = 'fb ' + (ok ? 'ok' : 'no');
+    fb.textContent = ok ? '答對了！這個觀念你掌握了。' : '還不對，再想一下，或按「看解答」。（若寫法不同但等價，請對照解答）';
+    if (ok) $('#ps' + n).classList.add('show');
+    track('practice', n, (ok ? '對' : '錯') + '｜' + raw.slice(0, 40));
+  }
+  if (t.dataset.show) { $('#ps' + t.dataset.show).classList.add('show'); track('peek', +t.dataset.show) }
+  if (t.dataset.done) {
+    const n = +t.dataset.done, on = !done.has(n);
+    on ? done.add(n) : done.delete(n); saveDone(QZ.id, done); paint(); track('done', n, on ? 1 : 0);
+  }
+  if (t.dataset.p) {
+    track('handout', +t.closest('article').id.slice(1), t.dataset.p);
+    $('#dt').textContent = '講義 P.' + t.dataset.p + '｜' + t.dataset.t;
+    $('#di').src = `quizzes/${QZ.id}/img/p-${t.dataset.p}.jpg`; $('#di').alt = '講義第 ' + t.dataset.p + ' 頁';
+    $('#dlg').showModal(); $('.dimg').scrollTop = 0;
+  }
+});
+$('#dx').addEventListener('click', () => $('#dlg').close());
+$('#dlg').addEventListener('click', e => { if (e.target.id === 'dlg') $('#dlg').close() });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id && e.target.id.startsWith('in') && e.target.closest('.practice')) { const b = document.querySelector(`[data-chk="${e.target.id.slice(2)}"]`); b && b.click() } });
+
+/* ---------- 學生身分 ---------- */
+const showMe = () => { $('#meTxt').textContent = me ? `${me.cls} 班 ${me.seat} 號 ${me.name}` : '還沒填班級座號' };
+const askMe = () => { if (me) { $('#wCls').value = me.cls; $('#wSeat').value = me.seat; $('#wName').value = me.name } $('#who').showModal() };
+$('#whoF').addEventListener('submit', e => {
+  e.preventDefault();
+  const cls = $('#wCls').value.trim().replace(/[^0-9A-Za-z]/g, ''), seat = String(parseInt($('#wSeat').value, 10) || ''), name = $('#wName').value.trim();
+  if (!cls || !seat || !name) return;
+  const changed = !me || me.cls !== cls || me.seat !== seat;
+  me = { cls, seat, name }; ls.set('fix-me', me); showMe(); $('#who').close();
+  if (changed) { LIST.forEach(id => ls.set('fix-' + id, [])); done = new Set(); }
+  QZ ? (paint(), track('online')) : home();
+});
+$('#who').addEventListener('cancel', e => { if (!me) e.preventDefault() });
+$('#meBtn').addEventListener('click', askMe);
+showMe();
+if (!me) askMe();
+setInterval(() => { if (me && QZ && document.visibilityState === 'visible') track('ping') }, 180000);
+route();
+</script>
+<script type="module" src="firebase.js"></script>
+</body>
+</html>

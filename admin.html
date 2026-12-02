@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>訂正後台</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@900&display=swap" rel="stylesheet">
+<style>
+/* 與學生訂正網站同一套配色：方格紙、藍筆、紅筆；後台以一張「全班訂正格」為主角 */
+:root{color-scheme:light dark;
+ --bg:light-dark(#fbfaf6,#14161b);--paper:light-dark(#fff,#1c1f26);--ink:light-dark(#1d2129,#e8e9ec);--mute:light-dark(#5d6470,#a2a8b3);--line:light-dark(#dde1e8,#30353f);
+ --blue:light-dark(#1f4fb5,#8fb1ff);--blueS:light-dark(#e8eefc,#1f2a44);--red:light-dark(#d23a2c,#ff7a6b);--redS:light-dark(#fdecea,#3a1f1d);
+ --ok:light-dark(#1d7a46,#6fd39a);--okS:light-dark(#dff3e7,#17301f);--warn:light-dark(#9a6a00,#f3c25b)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.6 "Noto Sans TC",system-ui,sans-serif}
+.wrap{max-width:1280px;margin:0 auto;padding:0 max(3vw,12px)}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:22px 0 8px}
+h1{font:900 clamp(26px,4vw,38px)/1.1 "Noto Serif TC",serif;margin:0;flex:1 1 300px}
+.who{font-size:14px;color:var(--mute)}
+.b{font:700 14.5px "Noto Sans TC",sans-serif;min-height:40px;padding:0 14px;border-radius:10px;border:0;cursor:pointer;background:var(--blue);color:#fff}
+.b.ghost{background:transparent;color:var(--blue);border:1.5px solid var(--blue)}
+.b:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.gate{background:var(--paper);border:1.5px solid var(--line);border-radius:16px;padding:28px;margin:30px 0;max-width:560px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:14px 0}
+.st{background:var(--paper);border:1.5px solid var(--line);border-radius:14px;padding:12px 16px}
+.st b{display:block;font:900 clamp(28px,4vw,38px)/1.1 "Noto Serif TC",serif}
+.st span{font-size:13.5px;color:var(--mute)}
+.st.live b{color:var(--ok)}
+.qbars{background:var(--paper);border:1.5px solid var(--line);border-radius:14px;padding:12px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 24px}
+.qb{display:grid;grid-template-columns:4.4em 1fr 5.6em;align-items:center;gap:8px;font-size:13.5px}
+.qb .tr{height:12px;border-radius:6px;background:var(--line);overflow:hidden;position:relative}
+.qb .f{position:absolute;inset:0 auto 0 0;background:var(--ok);border-radius:6px}
+.qb .f2{position:absolute;inset:0 auto 0 0;background:var(--blue);opacity:.45;border-radius:6px}
+.qb .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:16px 0 8px}
+select,input.in{font:16px "Noto Sans TC",sans-serif;min-height:40px;border-radius:10px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);padding:0 10px}
+.legend{font-size:13px;color:var(--mute);display:flex;gap:14px;flex-wrap:wrap;margin-left:auto}
+.scroll{overflow-x:auto;background:var(--paper);border:1.5px solid var(--line);border-radius:14px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+th{font-size:13px;color:var(--mute);font-weight:700;position:sticky;top:0;background:var(--paper)}
+td.l,th.l{text-align:left}
+td.nm{position:sticky;left:0;background:var(--paper);font-weight:700}
+td.c{width:38px;font-weight:700}
+td.u{min-width:84px;font-variant-numeric:tabular-nums}td.u.full{background:var(--okS);color:var(--ok);font-weight:700}td.u.part{background:var(--blueS);color:var(--blue)}td.u.zero{color:var(--mute)}
+td.c.d{background:var(--okS);color:var(--ok)}
+td.c .s{color:var(--blue)}td.c .x{color:var(--red)}td.c .p{color:var(--warn);font-size:12px}
+.on{color:var(--ok);font-weight:700}.off{color:var(--mute)}.never{color:var(--red);font-weight:700}
+tr.absent td{color:var(--mute)}tr.absent td.never{color:var(--red)}.qb span:first-child{white-space:nowrap}
+.num{font-variant-numeric:tabular-nums}
+details.roster{background:var(--paper);border:1.5px solid var(--line);border-radius:14px;padding:10px 16px;margin:18px 0 40px}
+details.roster summary{cursor:pointer;font-weight:700;color:var(--blue);min-height:36px;display:flex;align-items:center}
+textarea{width:100%;min-height:160px;font:15px/1.5 ui-monospace,monospace;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:10px}
+.msg{font-size:14px;color:var(--mute);min-height:1.4em}
+.empty{padding:30px;text-align:center;color:var(--mute)}
+@media(max-width:600px){.legend{margin-left:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1 id="ttl">小考訂正後台</h1><span class="who" id="who"></span><button class="b ghost" id="out" hidden>登出</button></header>
+
+<section class="gate" id="gate">
+ <h2 style="margin:0 0 6px">老師登入</h2>
+ <p>請用在 Firestore 規則裡設定的老師 Google 帳號登入，才能看到全班的訂正紀錄。</p>
+ <button class="b" id="in">用 Google 帳號登入</button>
+ <p class="msg" id="gmsg"></p>
+</section>
+
+<main id="main" hidden>
+ <div class="stats" id="stats"></div>
+ <div class="qbars" id="qbars" aria-label="各題訂正人數"></div>
+ <div class="tools">
+  <select id="fUnit" aria-label="單元"></select>
+  <select id="fCls" aria-label="班級"></select>
+  <select id="fState" aria-label="篩選">
+   <option value="all">全部學生</option><option value="never">還沒上線</option><option value="todo">還沒訂正完</option><option value="live">現在在線</option>
+  </select>
+  <input class="in" id="fq" placeholder="搜尋姓名或座號" aria-label="搜尋">
+  <button class="b ghost" id="csv">下載 CSV</button>
+  <span class="legend" id="legend"><span><b style="color:var(--ok)">✓</b> 已訂正</span><span><b style="color:var(--blue)">★</b> 練習答對</span><span><b style="color:var(--red)">✗</b> 練習還沒對</span><span><b style="color:var(--warn)">看</b> 直接看解答</span></span>
+ </div>
+ <div class="scroll"><table><thead id="th"></thead><tbody id="tb"></tbody></table></div>
+ <p class="msg" id="upd"></p>
+
+ <details class="roster"><summary>班級名單（選填：貼上後可看出誰還沒上線）</summary>
+  <p class="msg">每行一位：班級,座號,姓名（可直接從 Excel / Google 試算表複製三欄貼上）。名單所有考卷共用。</p>
+  <textarea id="rosterTx" placeholder="101,1,王小明&#10;101,2,李小華"></textarea>
+  <div class="tools"><button class="b" id="saveRoster">儲存名單</button><span class="msg" id="rmsg"></span></div>
+ </details>
+</main>
+</div>
+
+<script type="module">
+import { firebaseConfig } from './firebase-config.js';
+import LIST from './quizzes/list.js';
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getFirestore, collection, onSnapshot, doc, getDoc, setDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ms = t => t && t.toMillis ? t.toMillis() : 0;
+const ago = t => {
+  if (!t) return '';
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 5) return '在線';
+  if (m < 60) return `${m} 分鐘前`;
+  if (m < 1440) return `${Math.round(m / 60)} 小時前`;
+  return `${Math.round(m / 1440)} 天前`;
+};
+const fmt = t => t ? new Date(t).toLocaleString('zh-TW', { hour12: false }) : '';
+
+if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('請')) {
+  $('#gmsg').textContent = '還沒設定 firebase-config.js，請先依照 README 填入 Firebase 設定。';
+  $('#in').disabled = true;
+} else {
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app), db = getFirestore(app);
+  const QUIZ = {};                 // id → 題目資料
+  const DATA = {};                 // id → 學生紀錄陣列
+  let roster = [], subs = [], view = [], mode = 'unit';
+
+  const quizzes = (await Promise.all(LIST.map(id => import(`./quizzes/${id}/quiz.js`).then(m => m.default).catch(() => null)))).filter(Boolean);
+  quizzes.forEach(q => { QUIZ[q.id] = q; DATA[q.id] = []; });
+  $('#fUnit').innerHTML = '<option value="">全部單元總覽</option>' + quizzes.map(q => `<option value="${esc(q.id)}">${esc(q.title)}</option>`).join('');
+  const h = decodeURIComponent(location.hash.slice(1));
+  $('#fUnit').value = QUIZ[h] ? h : (quizzes.length ? quizzes[quizzes.length - 1].id : '');
+
+  $('#in').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => { $('#gmsg').textContent = '登入失敗：' + e.code; });
+  $('#out').onclick = () => signOut(auth);
+
+  onAuthStateChanged(auth, async u => {
+    subs.forEach(f => f()); subs = [];
+    const teacher = u && !u.isAnonymous;
+    $('#gate').hidden = !!teacher; $('#main').hidden = !teacher; $('#out').hidden = !teacher;
+    $('#who').textContent = teacher ? u.email : '';
+    if (!teacher) return;
+    try {
+      const r = await getDoc(doc(db, 'config', 'roster'));
+      roster = r.exists() ? (r.data().rows || []) : [];
+      $('#rosterTx').value = roster.map(x => `${x.cls},${x.seat},${x.name}`).join('\n');
+    } catch (e) { /* 沒權限時下面的監聽也會失敗並提示 */ }
+    quizzes.forEach(q => {
+      subs.push(onSnapshot(collection(db, 'quizzes', q.id, 'students'), snap => {
+        DATA[q.id] = snap.docs.map(d => d.data());
+        $('#upd').textContent = '即時更新中 · 最後更新 ' + new Date().toLocaleTimeString('zh-TW');
+        render();
+      }, e => {
+        $('#main').hidden = true; $('#gate').hidden = false; $('#out').hidden = false;
+        $('#gmsg').textContent = e.code === 'permission-denied'
+          ? `「${u.email}」沒有後台權限。請確認 firestore.rules 裡的老師信箱是這個帳號，並已按「發布」。`
+          : '讀取失敗：' + e.code;
+      }));
+    });
+  });
+
+  // 一個單元的學生列表（含名單上沒上線的人）
+  function unitRows(id) {
+    const map = new Map();
+    roster.forEach(r => map.set(`${r.cls}-${r.seat}`, { cls: String(r.cls), seat: Number(r.seat), name: r.name, absent: true }));
+    DATA[id].forEach(s => {
+      const k = `${s.cls}-${s.seat}`, base = map.get(k) || {};
+      const done = Object.keys(s.done || {}).filter(q => s.done[q]).map(Number);
+      const pr = s.practice || {};
+      map.set(k, { ...base, cls: String(s.cls), seat: Number(s.seat), name: s.name || base.name, absent: false,
+        last: ms(s.last), first: ms(s.first), visits: s.visits || 0, done, pr, peek: s.peek || {},
+        ok: Object.keys(pr).filter(q => pr[q].ok).length });
+    });
+    return [...map.values()];
+  }
+  const sortRows = a => a.sort((x, y) => x.cls.localeCompare(y.cls, 'zh-Hant', { numeric: true }) || x.seat - y.seat);
+
+  // 全部單元：每位學生一列、每個單元一格
+  function overviewRows() {
+    const map = new Map();
+    roster.forEach(r => map.set(`${r.cls}-${r.seat}`, { cls: String(r.cls), seat: Number(r.seat), name: r.name, last: 0, units: {}, absent: true }));
+    quizzes.forEach(q => DATA[q.id].forEach(s => {
+      const k = `${s.cls}-${s.seat}`;
+      const st = map.get(k) || { cls: String(s.cls), seat: Number(s.seat), name: s.name, last: 0, units: {} };
+      st.absent = false; if (s.name) st.name = s.name;
+      st.last = Math.max(st.last, ms(s.last));
+      st.units[q.id] = { done: Object.keys(s.done || {}).filter(x => s.done[x]).length, last: ms(s.last) };
+      map.set(k, st);
+    }));
+    return [...map.values()];
+  }
+
+  function updateFilters(all) {
+    const classes = [...new Set(all.map(s => s.cls))].sort((a, b) => a.localeCompare(b, 'zh-Hant', { numeric: true }));
+    const sel = $('#fCls'), cur = sel.value;
+    sel.innerHTML = '<option value="">全部班級</option>' + classes.map(c => `<option value="${esc(c)}">${esc(c)} 班</option>`).join('');
+    sel.value = classes.includes(cur) ? cur : '';
+    return sel.value;
+  }
+
+  function render() {
+    const uid = $('#fUnit').value;
+    mode = uid ? 'unit' : 'all';
+    $('#legend').hidden = mode === 'all';
+    $('#ttl').textContent = uid ? `${QUIZ[uid].title}訂正後台` : '小考訂正後台';
+    document.title = $('#ttl').textContent;
+    mode === 'unit' ? renderUnit(uid) : renderAll();
+  }
+
+  function renderUnit(id) {
+    const q = QUIZ[id], QN = q.questions.length, TAGS = q.questions.map(x => x.tag);
+    const all = unitRows(id), cls = updateFilters(all);
+    const inCls = all.filter(s => !cls || s.cls === cls);
+    const now = Date.now(), live = s => !s.absent && now - s.last < 5 * 60000;
+    const st = $('#fState').value, kw = $('#fq').value.trim();
+    view = sortRows(inCls.filter(s =>
+      (st === 'all' || (st === 'never' && s.absent) || (st === 'todo' && (s.absent || s.done.length < QN)) || (st === 'live' && live(s))) &&
+      (!kw || String(s.name).includes(kw) || String(s.seat) === kw)));
+
+    const came = inCls.filter(s => !s.absent);
+    const total = roster.length ? inCls.length : came.length;
+    const fin = came.filter(s => s.done.length === QN).length;
+    const avg = came.length ? (came.reduce((a, s) => a + s.done.length, 0) / came.length).toFixed(1) : '0';
+    $('#stats').innerHTML = [
+      [`${came.length}<small style="font-size:.5em"> / ${total}</small>`, roster.length ? '已上線 / 名單人數' : '已上線人數'],
+      [inCls.filter(live).length, '現在在線（5 分鐘內）', 'live'],
+      [fin, `${QN} 題全部訂正完`],
+      [avg, '平均訂正題數']
+    ].map(([v, l, c]) => `<div class="st ${c || ''}"><b>${v}</b><span>${l}</span></div>`).join('');
+
+    const den = Math.max(came.length, 1);
+    $('#qbars').hidden = false;
+    $('#qbars').innerHTML = q.questions.map((x, i) => {
+      const n = x.n, d = came.filter(s => s.done.includes(n)).length, o = came.filter(s => s.pr[n] && s.pr[n].ok).length;
+      return `<div class="qb" title="第 ${n} 題 ${esc(TAGS[i])}：訂正 ${d} 人、練習答對 ${o} 人"><span>第 ${n} 題</span><span class="tr"><span class="f" style="width:${d / den * 100}%"></span><span class="f2" style="width:${o / den * 100}%"></span></span><span class="n">${d}/${came.length}</span></div>`;
+    }).join('');
+
+    $('#th').innerHTML = `<tr><th class="l">班級</th><th class="l">座號</th><th class="l">姓名</th><th class="l">上線狀態</th>${q.questions.map((x, i) => `<th title="${esc(TAGS[i])}">${x.n}</th>`).join('')}<th>訂正</th><th>練習對</th><th>上線次數</th></tr>`;
+    $('#tb').innerHTML = view.length ? view.map(s => {
+      if (s.absent) return `<tr class="absent"><td class="l">${esc(s.cls)}</td><td class="l num">${esc(s.seat)}</td><td class="l nm">${esc(s.name)}</td><td class="l never">還沒上線</td>${'<td class="c"></td>'.repeat(QN)}<td>0</td><td>0</td><td>0</td></tr>`;
+      const cells = q.questions.map(x => {
+        const n = x.n, p = s.pr[n], d = s.done.includes(n);
+        let mk = d ? '✓' : '';
+        if (p && p.ok) mk += '<span class="s">★</span>';
+        else if (p) mk += '<span class="x">✗</span>';
+        if (s.peek[n] && !(p && p.ok)) mk += '<span class="p">看</span>';
+        const tip = `第 ${n} 題｜${d ? '已訂正' : '未訂正'}${p ? `｜練習 ${p.tries || 0} 次，最後作答：${p.lastAns || ''}` : ''}${s.peek[n] ? '｜看過練習解答' : ''}`;
+        return `<td class="c ${d ? 'd' : ''}" title="${esc(tip)}">${mk}</td>`;
+      }).join('');
+      const a = ago(s.last);
+      return `<tr><td class="l">${esc(s.cls)}</td><td class="l num">${esc(s.seat)}</td><td class="l nm">${esc(s.name)}</td><td class="l ${a === '在線' ? 'on' : 'off'}" title="第一次上線 ${esc(fmt(s.first))}｜最後動作 ${esc(fmt(s.last))}">${a === '在線' ? '● 在線' : esc(a)}</td>${cells}<td class="num"><b>${s.done.length}</b>/${QN}</td><td class="num">${s.ok}</td><td class="num">${s.visits}</td></tr>`;
+    }).join('') : `<tr><td colspan="${QN + 7}" class="empty">${DATA[id].length || roster.length ? '沒有符合條件的學生' : '這個單元還沒有學生上線。'}</td></tr>`;
+  }
+
+  function renderAll() {
+    const all = overviewRows(), cls = updateFilters(all);
+    const inCls = all.filter(s => !cls || s.cls === cls);
+    const now = Date.now(), live = s => !s.absent && now - s.last < 5 * 60000;
+    const st = $('#fState').value, kw = $('#fq').value.trim();
+    const qn = id => QUIZ[id].questions.length;
+    const allDone = s => quizzes.every(q => (s.units[q.id]?.done || 0) >= qn(q.id));
+    view = sortRows(inCls.filter(s =>
+      (st === 'all' || (st === 'never' && s.absent) || (st === 'todo' && !allDone(s)) || (st === 'live' && live(s))) &&
+      (!kw || String(s.name).includes(kw) || String(s.seat) === kw)));
+    const came = inCls.filter(s => !s.absent);
+
+    $('#stats').innerHTML = [
+      [`${came.length}<small style="font-size:.5em"> / ${roster.length ? inCls.length : came.length}</small>`, roster.length ? '曾經上線 / 名單人數' : '曾經上線人數'],
+      [inCls.filter(live).length, '現在在線（5 分鐘內）', 'live'],
+      [came.filter(allDone).length, `${quizzes.length} 個單元全部訂正完`],
+      [quizzes.length, '已開放單元']
+    ].map(([v, l, c]) => `<div class="st ${c || ''}"><b>${v}</b><span>${l}</span></div>`).join('');
+
+    const den = Math.max(roster.length ? inCls.length : came.length, 1);
+    $('#qbars').hidden = false;
+    $('#qbars').innerHTML = quizzes.map(q => {
+      const n = qn(q.id), d = came.filter(s => (s.units[q.id]?.done || 0) >= n).length, o = came.filter(s => s.units[q.id]).length;
+      return `<div class="qb" title="${esc(q.title)}：${o} 人上線過、${d} 人全部訂正完"><span>${esc(q.id)}</span><span class="tr"><span class="f2" style="width:${o / den * 100}%"></span><span class="f" style="width:${d / den * 100}%"></span></span><span class="n">${d}/${den} 完成</span></div>`;
+    }).join('');
+
+    $('#th').innerHTML = `<tr><th class="l">班級</th><th class="l">座號</th><th class="l">姓名</th><th class="l">最後上線</th>${quizzes.map(q => `<th title="${esc(q.unit || '')}">${esc(q.title)}</th>`).join('')}<th>完成單元</th></tr>`;
+    $('#tb').innerHTML = view.length ? view.map(s => {
+      const cells = quizzes.map(q => {
+        const u = s.units[q.id], n = qn(q.id);
+        if (!u) return `<td class="u zero" title="還沒打開這份訂正">—</td>`;
+        const c = u.done >= n ? 'full' : u.done ? 'part' : 'zero';
+        return `<td class="u ${c}" title="${esc(q.title)}｜訂正 ${u.done}/${n} 題｜最後 ${esc(fmt(u.last))}">${u.done >= n ? '✓ ' : ''}${u.done}/${n}</td>`;
+      }).join('');
+      const a = ago(s.last), fin = quizzes.filter(q => (s.units[q.id]?.done || 0) >= qn(q.id)).length;
+      return `<tr class="${s.absent ? 'absent' : ''}"><td class="l">${esc(s.cls)}</td><td class="l num">${esc(s.seat)}</td><td class="l nm">${esc(s.name)}</td><td class="l ${s.absent ? 'never' : a === '在線' ? 'on' : 'off'}" title="${esc(fmt(s.last))}">${s.absent ? '還沒上線' : a === '在線' ? '● 在線' : esc(a)}</td>${cells}<td class="num"><b>${fin}</b>/${quizzes.length}</td></tr>`;
+    }).join('') : `<tr><td colspan="${quizzes.length + 5}" class="empty">${came.length || roster.length ? '沒有符合條件的學生' : '還沒有學生上線。把學生網站的連結發給學生後，這裡會即時出現紀錄。'}</td></tr>`;
+  }
+
+  $('#fUnit').addEventListener('change', () => { history.replaceState(null, '', $('#fUnit').value ? '#' + $('#fUnit').value : location.pathname); render(); });
+  ['#fCls', '#fState'].forEach(s => $(s).addEventListener('change', render));
+  $('#fq').addEventListener('input', render);
+  setInterval(() => { if (!$('#main').hidden) render(); }, 60000);
+
+  $('#csv').onclick = () => {
+    const uid = $('#fUnit').value;
+    let rows;
+    if (uid) {
+      const q = QUIZ[uid];
+      rows = [['班級', '座號', '姓名', '最後上線', ...q.questions.map(x => `第${x.n}題`), '訂正題數', '練習答對', '上線次數']];
+      view.forEach(s => rows.push([s.cls, s.seat, s.name, s.absent ? '還沒上線' : fmt(s.last),
+        ...q.questions.map(x => { const p = s.pr?.[x.n]; return s.absent ? '' : [s.done.includes(x.n) ? '訂正' : '', p ? (p.ok ? '練習對' : '練習錯') : ''].filter(Boolean).join('+'); }),
+        s.absent ? 0 : s.done.length, s.absent ? 0 : s.ok, s.absent ? 0 : s.visits]));
+    } else {
+      rows = [['班級', '座號', '姓名', '最後上線', ...quizzes.map(q => q.title), '完成單元']];
+      view.forEach(s => rows.push([s.cls, s.seat, s.name, s.absent ? '還沒上線' : fmt(s.last),
+        ...quizzes.map(q => s.units[q.id] ? `${s.units[q.id].done}/${q.questions.length}` : ''),
+        quizzes.filter(q => (s.units[q.id]?.done || 0) >= q.questions.length).length]));
+    }
+    const csv = '﻿' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = `${uid || '全部單元'}訂正紀錄_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+
+  $('#saveRoster').onclick = async () => {
+    const rows = $('#rosterTx').value.split(/\r?\n/).map(l => l.split(/[,\t，、 ]+/).map(x => x.trim())).filter(x => x[0] && x[1])
+      .map(([cls, seat, name]) => ({ cls: cls.replace(/[^0-9A-Za-z]/g, ''), seat: parseInt(seat, 10), name: name || '' })).filter(x => x.cls && x.seat);
+    try { await setDoc(doc(db, 'config', 'roster'), { rows }); roster = rows; $('#rmsg').textContent = `已儲存 ${rows.length} 位學生`; render(); }
+    catch (e) { $('#rmsg').textContent = '儲存失敗：' + e.code; }
+  };
+}
+</script>
+</body>
+</html>

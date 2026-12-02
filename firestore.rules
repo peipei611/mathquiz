@@ -1,0 +1,30 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ★ 把下面的信箱改成老師自己登入後台用的 Google 帳號（可放多位老師）
+    function isTeacher() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['pfchenn611@gmail.com'];
+    }
+
+    // 學生訂正紀錄：學生（匿名登入）可以寫入、讀回自己那一筆；只有老師能列出全部、刪除
+    match /quizzes/{quiz}/students/{id} {
+      allow get: if request.auth != null;
+      allow list, delete: if isTeacher();
+      allow create, update: if request.auth != null
+        && id == request.resource.data.cls + '-' + string(request.resource.data.seat)
+        && request.resource.data.keys().hasOnly(
+             ['cls','seat','name','uid','first','last','visits','done','doneAt','practice','peek','handout'])
+        && request.resource.data.cls is string && request.resource.data.cls.size() <= 8
+        && request.resource.data.seat is int && request.resource.data.seat <= 999
+        && request.resource.data.name is string && request.resource.data.name.size() <= 12;
+    }
+
+    // 班級名單（老師在後台貼上），只有老師能讀寫
+    match /config/{doc} {
+      allow read, write: if isTeacher();
+    }
+  }
+}
