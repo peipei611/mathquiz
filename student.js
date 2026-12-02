@@ -1,9 +1,9 @@
 // 學生端（不用修改）
 import { SCHOOL_DOMAIN, SITE_TITLE } from './firebase-config.js';
 import * as F from './fb.js';
-import { $, $$, esc, REASONS, PARTS, VNAME, checkHashed, typeset, questionBody, toast, inAppBrowser, fmt } from './common.js';
+import { $, $$, esc, REASONS, PARTS, VNAME, checkHashed, typeset, questionBody, toast, inAppBrowser, fmt, earnedQs, totalScore, rankRows, cleanNick, MAX_TRIES } from './common.js';
 
-const S = { email: '', me: null, units: [], unitMap: {}, P: {}, stu: { weak: {} }, reports: [], cur: null, inputs: {}, fbk: {}, pages: {} };
+const S = { email: '', uid: '', me: null, units: [], unitMap: {}, P: {}, stu: { weak: {} }, reports: [], cur: null, inputs: {}, fbk: {}, pages: {}, lb: [], score: 0, lbScope: 'cls' };
 
 /* ---------- 寫入佇列：一次一筆，失敗時提示 ---------- */
 let chain = Promise.resolve();
@@ -86,6 +86,30 @@ async function loadBase() {
     const rs = await F.getDocs(F.query(F.collection(F.db, 'reports'), F.where('email', '==', S.email)));
     S.reports = rs.docs.map(d => ({ id: d.id, ...d.data() }));
   } catch (e) { S.reports = []; }
+  S.uid = F.auth.currentUser.uid;
+  S.score = totalScore(S.P, S.units);
+  await loadLb();
+  syncScore(true);
+}
+async function loadLb() {
+  try { S.lb = (await F.getDocs(F.collection(F.db, 'leaderboard'))).docs.map(d => ({ id: d.id, ...d.data() })); }
+  catch (e) { console.error(e); S.lb = []; }
+}
+/** 把自己的積分與暱稱同步到排行榜（只有變動時才寫） */
+function syncScore(first) {
+  const mine = S.lb.find(r => r.id === S.uid), nick = S.stu.nick || '';
+  if (first && (S.stu.lb !== S.uid)) queue(() => F.setDoc(stuRef(), { email: S.email, lb: S.uid }, { merge: true }).then(() => { S.stu.lb = S.uid; }));
+  if (mine && mine.score === S.score && mine.nick === nick && String(mine.cls) === String(S.me.cls)) return;
+  const row = { cls: String(S.me.cls), nick, score: S.score, updatedAt: F.serverTimestamp() };
+  if (mine) Object.assign(mine, row, { updatedAt: null }); else S.lb.push({ id: S.uid, ...row, updatedAt: null });
+  queue(() => F.setDoc(F.doc(F.db, 'leaderboard', S.uid), row));
+}
+/** 答對練習後呼叫：重新計算積分，有加分就提示 */
+function rescore() {
+  const before = S.score; S.score = totalScore(S.P, S.units);
+  if (S.score > before) toast(`答對了！積分 +${S.score - before}（共 ${S.score} 分）`);
+  if (S.score !== before) syncScore();
+  return S.score > before;
 }
 
 /* ---------- 路由 ---------- */
@@ -114,11 +138,37 @@ function home() {
     return `<a class="unit" href="#${esc(u.id)}"><span class="ug">${esc(u.grade || '')}</span><b>${esc(u.title)}</b><span class="uu">${esc(u.unit || '')}</span>
       <span class="ubar"><span style="width:${w.length ? d / w.length * 100 : 0}%"></span></span><span class="un">${line}</span></a>`;
   }).join('');
+  const all = rankRows(S.lb.map(r => r.id === S.uid ? { ...r, score: S.score } : r));
+  const meRow = all.find(r => r.id === S.uid);
   $('#list').innerHTML = `
+    <section class="scorecard">
+      <div class="sc-num"><b>${S.score}</b><span>我的積分</span></div>
+      <div class="sc-rank">${meRow ? `全部第 <b>${meRow.rank}</b> 名・本班第 <b>${rankRows(all.filter(r => String(r.cls) === String(S.me.cls))).find(r => r.id === S.uid)?.rank ?? '-'}</b> 名` : ''}
+        <div class="hint" style="margin:2px 0 0">每題練習在看解答前、${MAX_TRIES} 次內自己答對，就得 1 分（每題最多 1 分）。</div></div>
+      <form class="sc-nick" id="nickF"><label for="nickIn">排行榜暱稱</label>
+        <div class="row" style="margin:0"><input class="in" id="nickIn" maxlength="12" placeholder="取一個暱稱（1～12 字）" value="${esc(S.stu.nick || '')}"><button class="b sm" type="submit">${S.stu.nick ? '更新' : '儲存'}</button></div>
+        ${S.stu.nick ? '' : '<div class="hint" style="color:var(--red)">還沒取暱稱，排行榜上會顯示「（未取暱稱）」。</div>'}</form>
+    </section>
     <a class="weakcta ${act.length ? '' : 'zero'}" href="#weak"><b>${act.length}</b><span><strong>觀念待加強</strong><br>${act.length ? '練習題第一次沒答對的題目都在這裡，練會了就按「已熟悉」移出。' : '目前沒有待加強的題目。'}</span><span class="b ghost sm">前往</span></a>
     <h2>小考</h2><div class="units">${cards || '<p class="empty">老師還沒有開放任何小考。</p>'}</div>
+    <h2>積分排行榜</h2>
+    <div class="lbtabs" role="tablist"><button type="button" class="b sm ${S.lbScope === 'cls' ? '' : 'ghost'}" data-scope="cls">本班（${esc(S.me.cls)} 班）</button><button type="button" class="b sm ${S.lbScope === 'all' ? '' : 'ghost'}" data-scope="all">全部班級</button></div>
+    <div class="lb" id="lb">${lbHTML(all)}</div>
     <h2>我的回報</h2><div class="reps">${reportsHTML()}</div>`;
+  $('#nickF').onsubmit = ev => {
+    ev.preventDefault();
+    const v = cleanNick($('#nickIn').value);
+    if (!v) return toast('暱稱至少要 1 個字');
+    S.stu.nick = v;
+    queue(() => F.setDoc(stuRef(), { email: S.email, nick: v, lb: S.uid }, { merge: true }));
+    syncScore(); toast('暱稱已儲存'); home();
+  };
   window.scrollTo(0, 0);
+}
+function lbHTML(all) {
+  const rows = S.lbScope === 'cls' ? rankRows(all.filter(r => String(r.cls) === String(S.me.cls))) : all;
+  if (!rows.length) return '<p class="empty">還沒有人上榜。</p>';
+  return `<table><thead><tr><th>名次</th><th class="l">暱稱</th>${S.lbScope === 'all' ? '<th>班級</th>' : ''}<th>積分</th></tr></thead><tbody>${rows.map(r => `<tr class="${r.id === S.uid ? 'mine' : ''}"><td class="rk">${r.rank <= 3 && r.score > 0 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</td><td class="l">${r.nick ? esc(r.nick) : '<span class="hint">（未取暱稱）</span>'}${r.id === S.uid ? ' <b class="you">← 我</b>' : ''}</td>${S.lbScope === 'all' ? `<td>${esc(r.cls)}</td>` : ''}<td class="sc">${r.score}</td></tr>`).join('')}</tbody></table>`;
 }
 function reportsHTML() {
   if (!S.reports.length) return '<p class="empty">還沒有回報。如果覺得某題答案有錯，可以按題目下方的「回報答案可能有誤」。</p>';
@@ -206,7 +256,7 @@ function practiceHTML(q, s) {
       <button class="b" type="button" data-chk="${n}">對答案</button><button class="b ghost" type="button" data-peek="${n}">看解答</button></div>
     <div class="hint">${esc(hintOf(p))}</div>
     <div class="fb ${fb.cls || ''}" id="fb${n}" aria-live="polite">${esc(fb.text || '')}</div>
-    <div class="hint">答錯可以一直重試，不會換題。按「看解答」會換成下一題變化題${v === 2 ? '（這是最後一題）' : ''}。</div>
+    <div class="hint">答錯可以一直重試，不會換題。按「看解答」會換成下一題變化題${v === 2 ? '（這是最後一題）' : ''}。${earnedQs(S.P[S.cur.id]).has(n) ? '這題的積分已經拿到了。' : `看解答前、${MAX_TRIES} 次內自己答對可得 1 積分。`}</div>
     <div class="repline"><button class="link" type="button" data-rep="${n}" data-v="${v}">回報這題練習的答案可能有誤</button></div></div>`;
 }
 const reasonOk = s => !!s.reason && (s.reason !== 'other' || (s.other || '').trim().length >= 2);
@@ -261,7 +311,7 @@ async function doCheck(n) {
   saveQ(u.id, n, patch);
   evalWeak(u.id, n);
   renderQ(n); paintBoard();
-  if (ok) toast('答對了！'); else $('#in' + n)?.focus();
+  if (ok) { if (!rescore()) toast('答對了！'); } else $('#in' + n)?.focus();
 }
 function doPeek(n, btn) {
   if (btn.dataset.armed !== '1') {
@@ -338,14 +388,18 @@ async function weakCheck(key) {
   const raw = ($('#win_' + CSS.escape(key))?.value || '').trim(); S.inputs[key] = raw;
   if (!raw) { S.fbk[key] = { cls: 'no', text: '先寫下你的答案再對喔！' }; return renderW(key); }
   const ok = await checkHashed(u.id, raw, p);
-  saveQ(u.id, e.n, { log: F.arrayUnion({ k: 'a', v, a: raw.slice(0, 40), ok, t: Date.now(), c: 'weak' }) });
-  if (ok) { e.okAt = Date.now(); S.inputs[key] = ''; S.fbk[key] = {}; saveWeak(key, { okAt: e.okAt, wv: v }); toast('答對了！'); }
+  const entry = { k: 'a', v, a: raw.slice(0, 40), ok, t: Date.now(), c: 'weak' };
+  const qsx = qs(u.id, e.n); (qsx.log = qsx.log || []).push(entry);
+  saveQ(u.id, e.n, { log: F.arrayUnion(entry) });
+  if (ok) { e.okAt = Date.now(); S.inputs[key] = ''; S.fbk[key] = {}; saveWeak(key, { okAt: e.okAt, wv: v }); if (!rescore()) toast('答對了！'); }
   else S.fbk[key] = { cls: 'no', text: '還不對，再想一下。' };
   renderW(key);
 }
 function weakPeek(key) {
   const e = S.stu.weak[key], v = weakVariant(e);
-  saveQ(e.unit, e.n, { log: F.arrayUnion({ k: 'p', v, t: Date.now(), c: 'weak' }) });
+  const entry = { k: 'p', v, t: Date.now(), c: 'weak' };
+  const qsx = qs(e.unit, e.n); (qsx.log = qsx.log || []).push(entry);
+  saveQ(e.unit, e.n, { log: F.arrayUnion(entry) });
   e.peekShow = v; e.wv = (v + 1) % 3; S.inputs[key] = ''; S.fbk[key] = {};
   saveWeak(key, { wv: e.wv });
   renderW(key);
@@ -407,6 +461,8 @@ $('#rform').addEventListener('submit', async ev => {
 
 /* ---------- 事件 ---------- */
 document.addEventListener('click', e => {
+  const sc = e.target.closest('[data-scope]');
+  if (sc) { S.lbScope = sc.dataset.scope; loadLb().then(home); return; }
   const t = e.target.closest('[data-go],[data-wrong],[data-chk],[data-peek],[data-finish],[data-rep],[data-p],[data-wchk],[data-wpeek],[data-master],[data-readd]');
   if (!t) return;
   const d = t.dataset;

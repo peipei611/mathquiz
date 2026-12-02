@@ -35,7 +35,11 @@ table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
 th{font-size:12.5px;color:var(--mute);font-weight:700;background:var(--paper);position:sticky;top:0}
 td.l,th.l{text-align:left}td.w{white-space:normal;min-width:180px}
-td.nm{position:sticky;left:0;background:var(--paper);font-weight:700}
+td.nm{position:sticky;left:0;background:var(--paper);font-weight:700;z-index:1}
+.tbox{overflow:auto;max-height:72vh}
+.tbox th{position:sticky;top:0;z-index:2;box-shadow:0 1px 0 var(--line)}
+td.c.pok{color:var(--ok)}
+.warnt{color:var(--red);font-weight:700}
 .num{font-variant-numeric:tabular-nums;text-align:right}
 td.c{width:40px;font-weight:700;cursor:default;line-height:1.1}
 td.c.has{cursor:pointer}td.c.has:hover{outline:2px solid var(--blue);outline-offset:-2px}
@@ -105,6 +109,7 @@ window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},svg
   <button role="tab" data-tab="rec" aria-selected="true">訂正紀錄</button>
   <button role="tab" data-tab="weak" aria-selected="false">觀念待加強</button>
   <button role="tab" data-tab="rep" aria-selected="false">回報信箱 <span class="badge" id="repBadge"></span></button>
+  <button role="tab" data-tab="score" aria-selected="false">積分排行</button>
   <button role="tab" data-tab="units" aria-selected="false">單元管理</button>
   <button role="tab" data-tab="roster" aria-selected="false">班級名單</button>
  </nav>
@@ -119,8 +124,8 @@ window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},svg
   </div>
   <div class="stats" id="rStats"></div>
   <div class="card" id="qStatCard"><h3>各題統計</h3><div class="scroll" id="qStat"></div></div>
-  <div class="legend" id="rLegend"><span><i style="background:var(--warnS)"></i>待訂正</span><span><i style="background:var(--okS)"></i>✓ 已訂正</span><span><i style="background:var(--redS)"></i>已訂正但練習未通過</span><span>小字＝錯誤原因（觀／計／看／他）</span><span>· ＝沒勾錯但有做練習</span><span>點格子看詳細紀錄</span></div>
-  <div class="card scroll" style="padding:0"><table><thead id="rTh"></thead><tbody id="rTb"></tbody></table></div>
+  <div class="legend" id="rLegend"><span><i style="background:var(--warnS)"></i>待訂正</span><span><i style="background:var(--okS)"></i>✓ 已訂正</span><span><i style="background:var(--redS)"></i>已訂正但練習未通過</span><span>小字＝錯誤原因（觀／計／看／他）</span><span><b style="color:var(--ok)">○</b> ＝沒勾錯、練習答對</span><span>· ＝沒勾錯、練習中</span><span>點格子看詳細紀錄</span></div>
+  <div class="card tbox" style="padding:0"><table><thead id="rTh"></thead><tbody id="rTb"></tbody></table></div>
   <p class="hint" id="rUpd"></p>
  </section>
 
@@ -134,6 +139,12 @@ window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},svg
   <p class="hint">同一題、同一個項目的回報會合併。修正答案後按「確認有誤・已修正」，可以一併用新答案重新批改所有學生的練習紀錄。</p>
   <div id="repOpen"></div>
   <details class="card"><summary>已處理的回報（<span id="repDoneN">0</span>）</summary><div id="repDone"></div></details>
+ </section>
+
+ <section id="t-score" role="tabpanel" hidden>
+  <p class="hint">積分規則：每題練習在看解答前、5 次內自己答對得 1 分，每題最多 1 分，只計上架中的單元。打開後台時會用學生的作答紀錄自動校正排行榜上的分數。</p>
+  <div class="tools"><select class="in" id="sCls" aria-label="班級"></select><button class="b ghost sm" id="sFix" type="button">重新計算並校正排行榜</button><span class="hint" id="sMsg"></span></div>
+  <div class="card tbox" style="padding:0"><table><thead><tr><th>名次</th><th class="l">暱稱</th><th class="l">班級</th><th class="l">座號</th><th class="l">姓名</th><th>積分</th><th class="l">狀態</th><th></th></tr></thead><tbody id="sTb"></tbody></table></div>
  </section>
 
  <section id="t-units" role="tabpanel" hidden>

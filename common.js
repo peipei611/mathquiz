@@ -43,6 +43,36 @@ export function checkPlain(input, acc, type) {
   return forms(input, type).some(f => a.has(f));
 }
 
+/* ---------- 積分 ----------
+ * 某一題（某單元第 n 題）得分條件：在某一題練習（同一個變化題）上，
+ * 看它的解答之前、5 次作答以內自己答對。每題最多 1 分。訂正區、沒勾錯的練習、待加強區都算。 */
+export const MAX_TRIES = 5;
+export function earnedQs(P) {
+  const out = new Set();
+  Object.entries(P?.q || {}).forEach(([n, s]) => {
+    const tries = {}, peeked = {};
+    for (const x of (s.log || []).slice().sort((a, b) => a.t - b.t)) {
+      if (x.k === 'p') { peeked[x.v] = true; continue; }
+      tries[x.v] = (tries[x.v] || 0) + 1;
+      if (x.ok && !peeked[x.v] && tries[x.v] <= MAX_TRIES) { out.add(+n); break; }
+    }
+  });
+  return out;
+}
+/** 學生總積分：只算目前上架中、而且題目還存在的單元 */
+export function totalScore(progByUnit, units) {
+  let s = 0;
+  units.forEach(u => { const e = earnedQs(progByUnit[u.id]); u.questions.forEach(q => { if (e.has(q.n)) s++; }); });
+  return s;
+}
+/** 名次：同分同名次（1,1,3…） */
+export function rankRows(rows) {
+  const r = rows.map(x => ({ ...x })).sort((a, b) => b.score - a.score);
+  r.forEach((x, i) => { x.rank = i && r[i - 1].score === x.score ? r[i - 1].rank : i + 1; });
+  return r;
+}
+export const cleanNick = s => String(s || '').replace(/[<>&"'\n\r\t]/g, '').trim().slice(0, 12);
+
 /* ---------- 顯示 ---------- */
 export function typeset(el) {
   const go = () => { if (window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise(el ? [el] : undefined).catch(() => {}); else setTimeout(go, 200); };

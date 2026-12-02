@@ -53,7 +53,20 @@ service cloud.firestore {
       allow read, write: if isTeacher();
       allow get: if isStudent() && myEmail() == email;
       allow create, update: if isStudent() && myEmail() == email
-        && request.resource.data.keys().hasOnly(['email', 'last', 'weak']);
+        && request.resource.data.keys().hasOnly(['email', 'last', 'weak', 'nick', 'lb']);
+    }
+
+    // 積分排行榜：用匿名代號（登入 uid）當識別，只存暱稱、班級、積分
+    // 學生只能寫自己的那一筆，而且班級必須和名單一致；老師可以修改、刪除
+    match /leaderboard/{uid} {
+      allow read: if isTeacher() || isStudent();
+      allow write: if isTeacher();
+      allow create, update: if isStudent() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['cls', 'nick', 'score', 'updatedAt'])
+        && request.resource.data.cls == get(/databases/$(database)/documents/roster/$(myEmail())).data.cls
+        && request.resource.data.score is int
+        && request.resource.data.score >= 0 && request.resource.data.score <= 2000
+        && request.resource.data.nick is string && request.resource.data.nick.size() <= 12;
     }
 
     // 答案錯誤回報：學生只能新增、讀自己的；老師處理

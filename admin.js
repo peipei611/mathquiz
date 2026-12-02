@@ -1,9 +1,9 @@
 // 老師後台（不用修改）
 import { SCHOOL_DOMAIN } from './firebase-config.js';
 import * as F from './fb.js';
-import { $, $$, esc, REASONS, PARTS, VNAME, ID_RE, hashAcc, checkPlain, typeset, questionBody, toast, ms, fmt, ago, linkOf } from './common.js';
+import { $, $$, esc, REASONS, PARTS, VNAME, ID_RE, hashAcc, checkPlain, typeset, questionBody, toast, ms, fmt, ago, linkOf, earnedQs, totalScore, rankRows, cleanNick } from './common.js';
 
-const A = { roster: new Map(), units: [], unitMap: {}, prog: {}, stu: new Map(), reports: [], keys: {}, tab: 'rec' };
+const A = { roster: new Map(), units: [], unitMap: {}, prog: {}, stu: new Map(), reports: [], keys: {}, tab: 'rec', lb: [], loaded: new Set(), fixedOnce: false };
 const subs = {}; let progSubs = {};
 const RS = { concept: '觀', calc: '計', misread: '看', other: '他' };
 const GiB = 1024 ** 3;
@@ -64,11 +64,12 @@ function start(u) {
     A.units.forEach(x => {
       if (progSubs[x.id]) return;
       A.prog[x.id] = A.prog[x.id] || new Map();
-      progSubs[x.id] = F.onSnapshot(F.collection(F.db, 'progress', x.id, 'students'), ps => { A.prog[x.id] = new Map(ps.docs.map(d => [d.id, d.data()])); rerender(); }, err);
+      progSubs[x.id] = F.onSnapshot(F.collection(F.db, 'progress', x.id, 'students'), ps => { A.prog[x.id] = new Map(ps.docs.map(d => [d.id, d.data()])); A.loaded.add('p:' + x.id); rerender(); autoFix(); }, err);
     });
     fillUnitSelects(); rerender();
   }, err);
-  subs.stu = F.onSnapshot(F.collection(F.db, 'students'), s => { A.stu = new Map(s.docs.map(d => [d.id, d.data()])); rerender(); }, err);
+  subs.stu = F.onSnapshot(F.collection(F.db, 'students'), s => { A.stu = new Map(s.docs.map(d => [d.id, d.data()])); A.loaded.add('stu'); rerender(); autoFix(); }, err);
+  subs.lb = F.onSnapshot(F.collection(F.db, 'leaderboard'), s => { A.lb = s.docs.map(d => ({ id: d.id, ...d.data() })); A.loaded.add('lb'); rerender(); autoFix(); }, err);
   subs.rep = F.onSnapshot(F.collection(F.db, 'reports'), s => {
     A.reports = s.docs.map(d => ({ id: d.id, ...d.data() }));
     $('#repBadge').textContent = A.reports.filter(r => r.status === 'open').length || '';
@@ -85,10 +86,10 @@ function setTab(t) {
   history.replaceState(null, '', '#' + t);
   renderTab();
 }
-const h0 = location.hash.slice(1); if (['rec', 'weak', 'rep', 'units', 'roster'].includes(h0)) setTimeout(() => setTab(h0));
+const h0 = location.hash.slice(1); if (['rec', 'weak', 'rep', 'score', 'units', 'roster'].includes(h0)) setTimeout(() => setTab(h0));
 function renderTab() {
   if ($('#main').hidden) return;
-  ({ rec: renderRec, weak: renderWeak, rep: renderRep, units: renderUnits, roster: renderRoster })[A.tab]();
+  ({ rec: renderRec, weak: renderWeak, rep: renderRep, score: renderScore, units: renderUnits, roster: renderRoster })[A.tab]();
 }
 function fillUnitSelects() {
   const opts = A.units.map(u => `<option value="${esc(u.id)}">${esc(u.title)}${u.published ? '' : '（下架）'}</option>`).join('');
@@ -130,7 +131,9 @@ function recUnit(uid, cls, st, kw) {
     const P = prog.get(p.email), w = wrongOf(P), q = P?.q || {};
     const done = w.filter(n => q[n]?.done).length, failed = w.filter(n => q[n]?.done && q[n]?.failed && !q[n]?.passed).length;
     const weak = Object.values(A.stu.get(p.email)?.weak || {}).filter(e => e.unit === uid && e.status === 'active').length;
-    return { ...p, P, w, done, failed, weak, last: P?.last };
+    const prac = u.questions.filter(x => !P?.wrong?.[x.n] && q[x.n]?.passed).length;
+    const ear = earnedQs(P), pts = u.questions.filter(x => ear.has(x.n)).length;
+    return { ...p, P, w, done, failed, weak, prac, pts, last: P?.last };
   });
   const inCls = rows;
   VIEW = rows.filter(r =>
@@ -145,28 +148,30 @@ function recUnit(uid, cls, st, kw) {
   ].map(([v, l, c]) => `<div class="stat ${c || ''}"><b>${v}</b><span>${l}</span></div>`).join('');
 
   // 各題統計
-  $('#qStat').innerHTML = `<table><thead><tr><th>題</th><th class="l">觀念</th><th>勾錯</th><th>已訂正</th><th>練習未通過</th><th>觀念不懂</th><th>計算錯誤</th><th>看錯題目</th><th>其他</th><th>待加強中</th><th class="l">其他原因</th></tr></thead><tbody>${u.questions.map(q => {
+  $('#qStat').innerHTML = `<table><thead><tr><th>題</th><th class="l">觀念</th><th>勾錯</th><th>已訂正</th><th>練習未通過</th><th title="沒勾錯、自己做練習並答對">已練習</th><th>觀念不懂</th><th>計算錯誤</th><th>看錯題目</th><th>其他</th><th>待加強中</th><th class="l">其他原因</th></tr></thead><tbody>${u.questions.map(q => {
     const n = q.n; let w = 0, d = 0, f = 0; const rc = { concept: 0, calc: 0, misread: 0, other: 0 }, oth = [];
     inCls.forEach(r => { const s = r.P?.q?.[n]; if (!r.P?.wrong?.[n]) return; w++; if (s?.done) { d++; if (s.failed && !s.passed) f++; } if (s?.reason) rc[s.reason]++; if (s?.reason === 'other' && s.other) oth.push(s.other); });
     const wk = inCls.filter(r => A.stu.get(r.email)?.weak?.[`${uid}_${n}`]?.status === 'active').length;
-    return `<tr><td>${n}</td><td class="l">${esc(q.tag)}</td><td class="num">${w}</td><td class="num">${d}</td><td class="num">${f || ''}</td><td class="num">${rc.concept || ''}</td><td class="num">${rc.calc || ''}</td><td class="num">${rc.misread || ''}</td><td class="num">${rc.other || ''}</td><td class="num">${wk || ''}</td><td class="l w" style="font-size:12.5px">${esc(oth.slice(0, 5).join('；'))}</td></tr>`;
+    const pr = inCls.filter(r => r.P && !r.P.wrong?.[n] && r.P.q?.[n]?.passed).length;
+    return `<tr><td>${n}</td><td class="l">${esc(q.tag)}</td><td class="num">${w}</td><td class="num">${d}</td><td class="num">${f || ''}</td><td class="num" style="color:var(--ok)">${pr || ''}</td><td class="num">${rc.concept || ''}</td><td class="num">${rc.calc || ''}</td><td class="num">${rc.misread || ''}</td><td class="num">${rc.other || ''}</td><td class="num">${wk || ''}</td><td class="l w" style="font-size:12.5px">${esc(oth.slice(0, 5).join('；'))}</td></tr>`;
   }).join('')}</tbody></table>`;
 
-  $('#rTh').innerHTML = `<tr><th class="l">班級</th><th class="l">座號</th><th class="l">姓名</th><th class="l">上線</th>${u.questions.map(q => `<th title="${esc(q.tag)}">${q.n}</th>`).join('')}<th>錯</th><th>已訂正</th><th>待加強</th></tr>`;
+  $('#rTh').innerHTML = `<tr><th class="l">班級</th><th class="l">座號</th><th class="l">姓名</th><th class="l">上線</th>${u.questions.map(q => `<th title="${esc(q.tag)}">${q.n}</th>`).join('')}<th>錯</th><th>已訂正</th><th>已練習</th><th>待加強</th><th>積分</th></tr>`;
   $('#rTb').innerHTML = VIEW.length ? VIEW.map(r => {
-    if (!r.P) return `<tr class="absent"><td class="l">${esc(r.cls)}</td><td class="l num">${esc(r.seat)}</td><td class="l nm">${esc(r.name)}</td><td class="l never">還沒打開</td>${'<td class="c"></td>'.repeat(N)}<td></td><td></td><td></td></tr>`;
+    if (!r.P) return `<tr class="absent"><td class="l">${esc(r.cls)}</td><td class="l num">${esc(r.seat)}</td><td class="l nm">${esc(r.name)}</td><td class="l never">還沒打開</td>${'<td class="c"></td>'.repeat(N)}<td></td><td></td><td></td><td></td><td></td></tr>`;
     const cells = u.questions.map(q => {
       const n = q.n, s = r.P.q?.[n], w = !!r.P.wrong?.[n];
       let cls = '', txt = '';
       if (w && s?.done) { cls = s.failed && !s.passed ? 'f' : 'd'; txt = '✓'; }
       else if (w) { cls = 'pend'; txt = '待'; }
+      else if (s?.passed) { cls = 'pok'; txt = '○'; }
       else if (s?.log?.length) { cls = 'pr'; txt = '·'; }
       const small = w && s?.reason ? `<small>${RS[s.reason]}</small>` : '';
       return `<td class="c ${cls} ${s || w ? 'has' : ''}" ${s || w ? `data-cell="${esc(r.email)}|${n}"` : ''} title="${esc(cellTip(s, w))}">${txt}${small}</td>`;
     }).join('');
     const a = ago(r.last);
-    return `<tr><td class="l">${esc(r.cls)}</td><td class="l num">${esc(r.seat)}</td><td class="l nm">${esc(r.name)}${r.notInRoster ? ' <span class="hint">（不在名單）</span>' : ''}</td><td class="l ${a === '在線' ? 'on' : 'off'}" title="${esc(fmt(r.last))}">${a === '在線' ? '● 在線' : esc(a)}</td>${cells}<td class="num">${r.w.length}</td><td class="num"><b>${r.done}</b>${r.failed ? ` <span style="color:var(--red)">(${r.failed}未過)</span>` : ''}</td><td class="num">${r.weak || ''}</td></tr>`;
-  }).join('') : `<tr><td colspan="${N + 7}" class="l" style="padding:20px">沒有符合條件的學生</td></tr>`;
+    return `<tr><td class="l">${esc(r.cls)}</td><td class="l num">${esc(r.seat)}</td><td class="l nm">${esc(r.name)}${r.notInRoster ? ' <span class="hint">（不在名單）</span>' : ''}</td><td class="l ${a === '在線' ? 'on' : 'off'}" title="${esc(fmt(r.last))}">${a === '在線' ? '● 在線' : esc(a)}</td>${cells}<td class="num">${r.w.length}</td><td class="num"><b>${r.done}</b>${r.failed ? ` <span style="color:var(--red)">(${r.failed}未過)</span>` : ''}</td><td class="num" style="color:var(--ok)">${r.prac || ''}</td><td class="num">${r.weak || ''}</td><td class="num"><b>${r.pts || ''}</b></td></tr>`;
+  }).join('') : `<tr><td colspan="${N + 9}" class="l" style="padding:20px">沒有符合條件的學生</td></tr>`;
 }
 function cellTip(s, w) {
   if (!s && !w) return '';
@@ -176,6 +181,7 @@ function cellTip(s, w) {
   if (s?.tries) parts.push(`作答 ${s.tries} 次`);
   if (s?.peeks?.length) parts.push(`看解答 ${s.peeks.length} 次`);
   if (s?.passed) parts.push(`${VNAME[s.passedV ?? 0]}答對`); else if (s?.failed) parts.push('練習未通過');
+  if (earnedQs({ q: { x: s || {} } }).size) parts.push('已得積分');
   return parts.join('｜');
 }
 function recAll(cls, st, kw) {
@@ -184,7 +190,7 @@ function recAll(cls, st, kw) {
     const us = {}; let last = 0;
     A.units.forEach(u => { const P = A.prog[u.id]?.get(p.email); if (!P) return; const w = wrongOf(P); us[u.id] = { w: w.length, d: w.filter(n => P.q?.[n]?.done).length }; last = Math.max(last, ms(P.last)); });
     const weak = Object.values(A.stu.get(p.email)?.weak || {}).filter(e => e.status === 'active').length;
-    return { ...p, us, last, weak };
+    return { ...p, us, last, weak, score: scoreOf(p.email) };
   });
   const todo = r => Object.values(r.us).some(x => x.d < x.w);
   VIEW = rows.filter(r =>
@@ -197,7 +203,7 @@ function recAll(cls, st, kw) {
     [A.units.filter(u => u.published).length, '上架中的單元'],
     [rows.reduce((a, r) => a + r.weak, 0), '觀念待加強（題次）', 'bad']
   ].map(([v, l, c]) => `<div class="stat ${c || ''}"><b>${v}</b><span>${l}</span></div>`).join('');
-  $('#rTh').innerHTML = `<tr><th class="l">班級</th><th class="l">座號</th><th class="l">姓名</th><th class="l">最後上線</th>${A.units.map(u => `<th title="${esc(u.unit || '')}">${esc(u.title)}</th>`).join('')}<th>待加強</th></tr>`;
+  $('#rTh').innerHTML = `<tr><th class="l">班級</th><th class="l">座號</th><th class="l">姓名</th><th class="l">最後上線</th>${A.units.map(u => `<th title="${esc(u.unit || '')}">${esc(u.title)}</th>`).join('')}<th>待加強</th><th>總積分</th></tr>`;
   $('#rTb').innerHTML = VIEW.length ? VIEW.map(r => {
     const cells = A.units.map(u => {
       const x = r.us[u.id];
@@ -206,7 +212,7 @@ function recAll(cls, st, kw) {
       return `<td class="u ${x.d === x.w ? 'full' : 'part'}" title="錯 ${x.w} 題，已訂正 ${x.d} 題">${x.d === x.w ? '✓ ' : ''}${x.d}/${x.w}</td>`;
     }).join('');
     const a = ago(r.last);
-    return `<tr class="${r.last ? '' : 'absent'}"><td class="l">${esc(r.cls)}</td><td class="l num">${esc(r.seat)}</td><td class="l nm">${esc(r.name)}</td><td class="l ${!r.last ? 'never' : a === '在線' ? 'on' : 'off'}">${!r.last ? '還沒上線' : a === '在線' ? '● 在線' : esc(a)}</td>${cells}<td class="num">${r.weak || ''}</td></tr>`;
+    return `<tr class="${r.last ? '' : 'absent'}"><td class="l">${esc(r.cls)}</td><td class="l num">${esc(r.seat)}</td><td class="l nm">${esc(r.name)}</td><td class="l ${!r.last ? 'never' : a === '在線' ? 'on' : 'off'}">${!r.last ? '還沒上線' : a === '在線' ? '● 在線' : esc(a)}</td>${cells}<td class="num">${r.weak || ''}</td><td class="num"><b>${r.score || ''}</b></td></tr>`;
   }).join('') : `<tr><td colspan="${A.units.length + 5}" class="l" style="padding:20px">沒有符合條件的學生</td></tr>`;
 }
 $('#rTb').addEventListener('click', e => { const c = e.target.closest('[data-cell]'); if (c) { const [em, n] = c.dataset.cell.split('|'); openCell($('#rUnit').value, em, +n); } });
@@ -253,14 +259,14 @@ $('#csv').onclick = () => {
   const uid = $('#rUnit').value; let rows;
   if (uid) {
     const u = A.unitMap[uid];
-    rows = [['班級', '座號', '姓名', '信箱', '最後上線', ...u.questions.map(q => `第${q.n}題`), '錯題數', '已訂正', '待加強']];
+    rows = [['班級', '座號', '姓名', '信箱', '最後上線', ...u.questions.map(q => `第${q.n}題`), '錯題數', '已訂正', '已練習', '待加強', '本單元積分']];
     VIEW.forEach(r => rows.push([r.cls, r.seat, r.name, r.email, r.P ? fmt(r.last) : '還沒打開', ...u.questions.map(q => {
-      const s = r.P?.q?.[q.n], w = r.P?.wrong?.[q.n]; if (!w) return '';
+      const s = r.P?.q?.[q.n], w = r.P?.wrong?.[q.n]; if (!w) return s?.passed ? '已練習' : '';
       return (s?.done ? (s.failed && !s.passed ? '已訂正(練習未過)' : '已訂正') : '待訂正') + (s?.reason ? '/' + REASONS[s.reason] : '');
-    }), r.w?.length || 0, r.done || 0, r.weak || 0]));
+    }), r.w?.length || 0, r.done || 0, r.prac || 0, r.weak || 0, r.pts || 0]));
   } else {
-    rows = [['班級', '座號', '姓名', '信箱', '最後上線', ...A.units.map(u => u.title), '待加強']];
-    VIEW.forEach(r => rows.push([r.cls, r.seat, r.name, r.email, r.last ? fmt(r.last) : '還沒上線', ...A.units.map(u => r.us[u.id] ? `${r.us[u.id].d}/${r.us[u.id].w}` : ''), r.weak]));
+    rows = [['班級', '座號', '姓名', '信箱', '最後上線', ...A.units.map(u => u.title), '待加強', '總積分']];
+    VIEW.forEach(r => rows.push([r.cls, r.seat, r.name, r.email, r.last ? fmt(r.last) : '還沒上線', ...A.units.map(u => r.us[u.id] ? `${r.us[u.id].d}/${r.us[u.id].w}` : ''), r.weak, r.score]));
   }
   download(`${uid || '全部單元'}訂正紀錄_${new Date().toISOString().slice(0, 10)}.csv`, '﻿' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n'), 'text/csv');
 };
@@ -268,6 +274,59 @@ function download(name, text, type = 'application/json') {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+
+/* ---------- 積分排行 ---------- */
+function scoreOf(email) {
+  const pub = A.units.filter(u => u.published), by = {};
+  pub.forEach(u => { by[u.id] = A.prog[u.id]?.get(email); });
+  return totalScore(by, pub);
+}
+const emailOfLb = id => { for (const [e, d] of A.stu) if (d.lb === id) return e; return null; };
+function scoreRows() {
+  const rows = A.lb.map(r => { const email = emailOfLb(r.id); const real = email ? scoreOf(email) : null; return { ...r, email, real, p: email ? personOf(email) : null }; });
+  const onLb = new Set(rows.map(r => r.email).filter(Boolean));
+  A.roster.forEach((p, email) => { if (!onLb.has(email)) { const sc = scoreOf(email); rows.push({ id: '', email, nick: A.stu.get(email)?.nick || '', cls: p.cls, score: sc, real: sc, p, off: true }); } });
+  return rankRows(rows.map(r => ({ ...r, score: r.real ?? r.score })));
+}
+function renderScore() {
+  const cls = fillCls('#sCls');
+  const rows = scoreRows().filter(r => !cls || String(r.p?.cls ?? r.cls) === cls);
+  const list = cls ? rankRows(rows) : rows;
+  $('#sTb').innerHTML = list.length ? list.map(r => {
+    const bad = !r.off && r.real != null && A.lb.find(x => x.id === r.id)?.score !== r.real;
+    const st = r.off ? '<span class="hint">還沒登入新版</span>' : !r.email ? '<span class="warnt">找不到對應學生</span>' : bad ? '<span class="warnt">分數異常，待校正</span>' : '<span class="on">正常</span>';
+    return `<tr><td class="num">${r.rank}</td><td class="l"><b>${r.nick ? esc(r.nick) : '<span class="hint">（未取暱稱）</span>'}</b></td><td class="l">${esc(r.p?.cls ?? r.cls)}</td><td class="l">${esc(r.p?.seat ?? '')}</td><td class="l nm">${esc(r.p?.name ?? '')}</td><td class="num"><b>${r.score}</b></td><td class="l">${st}</td>
+      <td>${r.email ? `<button class="b ghost sm" type="button" data-nick="${esc(r.email)}">改暱稱</button>` : ''}</td></tr>`;
+  }).join('') : '<tr><td colspan="8" class="l" style="padding:20px">還沒有資料</td></tr>';
+}
+/** 用作答紀錄重新計算，校正排行榜上不對的分數（老師打開後台時自動做一次） */
+async function fixScores(manual) {
+  const ops = [];
+  A.lb.forEach(r => {
+    const email = emailOfLb(r.id); if (!email) return;
+    const real = scoreOf(email), p = personOf(email);
+    if (r.score !== real || String(r.cls) !== String(p.cls)) ops.push(b => b.update(F.doc(F.db, 'leaderboard', r.id), { score: real, cls: String(p.cls) }));
+  });
+  if (ops.length) await batchRun(ops);
+  if (manual || ops.length) $('#sMsg').textContent = `已校正 ${ops.length} 筆（${new Date().toLocaleTimeString('zh-TW')}）`;
+}
+function autoFix() {
+  if (A.fixedOnce || !A.units.length || !A.loaded.has('lb') || !A.loaded.has('stu') || !A.units.every(u => A.loaded.has('p:' + u.id))) return;
+  A.fixedOnce = true; fixScores(false).catch(e => console.error(e));
+}
+$('#sFix').onclick = () => fixScores(true);
+$('#sCls').addEventListener('change', renderScore);
+$('#sTb').addEventListener('click', async e => {
+  const email = e.target.closest('[data-nick]')?.dataset.nick; if (!email) return;
+  const p = personOf(email), cur = A.stu.get(email)?.nick || '';
+  const r = await ask({ title: `修改 ${p.cls}-${p.seat} ${p.name} 的暱稱`, ok: '儲存', html: `<label>暱稱（1～12 字；留空＝清除，學生會在首頁看到要重新取）<textarea class="in" id="askReply" rows="1" maxlength="12">${esc(cur)}</textarea></label>` });
+  if (!r) return;
+  const nick = cleanNick(r.text);
+  const lbId = A.stu.get(email)?.lb;
+  await F.setDoc(F.doc(F.db, 'students', email), { nick }, { merge: true });
+  if (lbId && A.lb.find(x => x.id === lbId)) await F.updateDoc(F.doc(F.db, 'leaderboard', lbId), { nick });
+  toast('已更新暱稱');
+});
 
 /* ---------- 觀念待加強 ---------- */
 function renderWeak() {
