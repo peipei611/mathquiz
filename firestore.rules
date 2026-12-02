@@ -2,29 +2,69 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ★ 把下面的信箱改成老師自己登入後台用的 Google 帳號（可放多位老師）
+    // ★ 改成老師登入後台用的 Google 信箱（可放多位老師，用逗號分隔）
     function isTeacher() {
-      return request.auth != null
-        && request.auth.token.email_verified == true
-        && request.auth.token.email in ['pfchenn611@gmail.com'];
+      return signedIn() && myEmail() in ['pfchenn611@gmail.com'];
     }
 
-    // 學生訂正紀錄：學生（匿名登入）可以寫入、讀回自己那一筆；只有老師能列出全部、刪除
-    match /quizzes/{quiz}/students/{id} {
-      allow get: if request.auth != null;
-      allow list, delete: if isTeacher();
-      allow create, update: if request.auth != null
-        && id == request.resource.data.cls + '-' + string(request.resource.data.seat)
-        && request.resource.data.keys().hasOnly(
-             ['cls','seat','name','uid','first','last','visits','done','doneAt','practice','peek','handout'])
-        && request.resource.data.cls is string && request.resource.data.cls.size() <= 8
-        && request.resource.data.seat is int && request.resource.data.seat <= 999
-        && request.resource.data.name is string && request.resource.data.name.size() <= 12;
+    // ★ 學生的學校信箱網域（點要寫成 [.]）
+    function schoolEmail() {
+      return myEmail().matches('.*@nhush[.]tp[.]edu[.]tw$');
     }
 
-    // 班級名單（老師在後台貼上），只有老師能讀寫
-    match /config/{doc} {
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function isStudent() {
+      return signedIn() && schoolEmail()
+        && exists(/databases/$(database)/documents/roster/$(myEmail()));
+    }
+
+    // 單元內容：上架的單元學生可讀；只有老師能寫
+    match /units/{id} {
+      allow read: if isTeacher() || (isStudent() && resource.data.published == true);
+      allow write: if isTeacher();
+      match /pages/{p} {
+        allow read: if isTeacher() || isStudent();
+        allow write: if isTeacher();
+      }
+      // 練習題明碼答案：只有老師能讀
+      match /keys/{k} {
+        allow read, write: if isTeacher();
+      }
+    }
+
+    // 班級名單：老師管理；學生只能讀自己那一筆
+    match /roster/{email} {
+      allow get: if isTeacher() || (signedIn() && myEmail() == email);
+      allow list, write: if isTeacher();
+    }
+
+    // 每個單元的訂正紀錄：學生只能讀寫自己的
+    match /progress/{unit}/students/{email} {
       allow read, write: if isTeacher();
+      allow get: if isStudent() && myEmail() == email;
+      allow create, update: if isStudent() && myEmail() == email
+        && request.resource.data.email == email
+        && request.resource.data.keys().hasOnly(['email', 'first', 'last', 'visits', 'wrong', 'q']);
+    }
+
+    // 觀念待加強（跨單元）：學生只能讀寫自己的
+    match /students/{email} {
+      allow read, write: if isTeacher();
+      allow get: if isStudent() && myEmail() == email;
+      allow create, update: if isStudent() && myEmail() == email
+        && request.resource.data.keys().hasOnly(['email', 'last', 'weak']);
+    }
+
+    // 答案錯誤回報：學生只能新增、讀自己的；老師處理
+    match /reports/{rid} {
+      allow read, update, delete: if isTeacher();
+      allow read: if isStudent() && resource.data.email == myEmail();
+      allow create: if isStudent()
+        && request.resource.data.email == myEmail()
+        && request.resource.data.status == 'open'
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 300;
     }
   }
 }
